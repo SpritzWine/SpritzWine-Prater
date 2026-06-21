@@ -42,7 +42,7 @@ if [ ! -f build/Makefile ]; then
       --container-engine=docker \
       --proton-sdk-image="$IMAGE" \
       --build-name=SpritzWine-Prater \
-      --docker-opts "$DOCKER_OPTS" )
+      --docker-opts="$DOCKER_OPTS" )
 else
   echo "    (build/Makefile exists; skipping configure)"
 fi
