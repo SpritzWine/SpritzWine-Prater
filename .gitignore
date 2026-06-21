@@ -6,3 +6,5 @@
 /.vagrant/
 /vagrant_share/
 /build/
+/build/
+*.log

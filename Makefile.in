@@ -638,7 +638,10 @@ WINE_i386_LIBDIR = $(WINE_i386_DST)/lib
 WINE_x86_64_LIBDIR = $(WINE_x86_64_DST)/lib
 WINE_aarch64_LIBDIR = $(WINE_aarch64_DST)/lib
 
-$(eval $(call rules-source,wine,$(SRCDIR)/wine))
+# SpritzWine: Wine comes from the nested `spritzwine` submodule (SpritzWine parent -> wine),
+# not Proton's top-level wine submodule. rust/ lives alongside it at spritzwine/rust (located via
+# SPRITZWINE_RUST_DIR in the build invocation).
+$(eval $(call rules-source,wine,$(SRCDIR)/spritzwine/wine))
 $(eval $(call rules-wine-requests,wine))
 $(eval $(call rules-wine-tools,wine,i386,unix))
 $(eval $(call rules-wine-tools,wine,x86_64,unix))
