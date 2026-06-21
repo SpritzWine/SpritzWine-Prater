@@ -99,7 +99,10 @@ ifeq ($(shell cc --version|grep 'clang'),)
 	# GCC-specific flags
 	# required because SteamRT's GCC14 statically links with libstdc++ and this
 	# avoids re-exporting of its symbols in every .so created this way
-	CFLAGS += -Wl,--exclude-libs=libstdc++.a
+	# SpritzWine: disabled -- lld-link (our clang/lld PE side) rejects --exclude-libs as an unknown
+	# argument, failing wine's PE cross-compiler check (validated: a clean env builds fine). The Unix
+	# .so libstdc++ re-export this prevented is harmless in our controlled steamrt4 build.
+	#CFLAGS += -Wl,--exclude-libs=libstdc++.a
 	TOOLCHAIN_PREFIX :=
 	OBJCOPY_FLAGS  := -p
 	MINGW_TYPE := gcc
