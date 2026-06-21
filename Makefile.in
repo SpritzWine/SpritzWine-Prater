@@ -601,14 +601,6 @@ WINE_SOURCE_ARGS = \
   --exclude autom4te.cache \
   --exclude include/config.h.in \
   --exclude include/config.h.ink \
-  --exclude include/wine/vulkan.h \
-  --exclude dlls/vulkan-1/vulkan-1.spec \
-  --exclude dlls/winevulkan/loader_thunks.c \
-  --exclude dlls/winevulkan/loader_thunks.h \
-  --exclude dlls/winevulkan/vulkan_thunks.c \
-  --exclude dlls/winevulkan/vulkan_thunks.h \
-  --exclude dlls/winevulkan/winevulkan.json \
-  --exclude dlls/winevulkan/winevulkan.spec \
   --exclude dlls/ntdll/ntsyscalls.h \
   --exclude dlls/win32u/win32syscalls.h \
   --exclude include/wine/server_protocol.h \
@@ -661,8 +653,9 @@ $(eval $(call rules-autoconf,wine,aarch64,unix))
 
 $(WINE_SRC)/configure: $(WINE_ORIGIN)/aclocal.m4
 
+# SpritzWine: upstream wine commits the winevulkan generated files (kept in WINE_SOURCE_ARGS), so
+# make_vulkan -- which needs a vk.xml our wine doesn't ship -- is skipped here.
 $(OBJ)/.wine-post-source:
-	cd $(WINE_SRC) && XDG_CACHE_HOME=$(OBJ) dlls/winevulkan/make_vulkan -x vk.xml -X video.xml
 	-cd $(WINE_SRC) && tools/make_specfiles
 	touch $@
 
