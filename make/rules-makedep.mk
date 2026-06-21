@@ -23,6 +23,12 @@ $(2)_arm64ec-windows_LIBFLAGS = $$(foreach d,$$($(2)_arm64ec_DEPS),-L$$($$(d)_ar
 $$(OBJ)/.$(1)-$(3)-configure: $$(OBJ)/.wine-$$(HOST_ARCH)-tools
 	@echo ":: configuring $(1)-$(3)..." >&2
 	touch $$($(2)_$(3)_OBJ)/config.status
+	# SpritzWine: the component reuses wine's Makefile, whose stamp-h rule would run the stubbed
+	# (empty, non-executable) config.status to regenerate include/config.h. Seed wine's config.h plus a
+	# newer stamp-h so make treats them as current and never runs the stub.
+	mkdir -p $$($(2)_$(3)_OBJ)/include
+	cp -a $$(WINE_$(3)_OBJ)/include/config.h $$($(2)_$(3)_OBJ)/include/config.h
+	touch $$($(2)_$(3)_OBJ)/include/stamp-h
 
 	sed -e '1 i\UNIX_LIBS = $$(WINE_$(3)_LIBDIR)/wine/$(3)-unix/ntdll.so\n' \
 	    -e '/^all:$$$$/,$$$$c all:' \
