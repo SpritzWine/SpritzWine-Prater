@@ -610,8 +610,9 @@ WINE_SOURCE_ARGS = \
   --exclude server/request_handlers.h \
   --exclude server/request_trace.h \
 
+# SpritzWine: upstream Wine 11.11 (not Proton's patched wine). Drop --enable-werror -- our
+# Rust-integrated clang PE build emits warnings Proton's wine doesn't.
 WINE_AUTOCONF_ARGS = \
-  --enable-werror \
   --with-mingw=$(MINGW_TYPE) \
   --disable-tests
 
@@ -629,10 +630,13 @@ WINE_x86_64_AUTOCONF_ARGS += \
   VKD3D_PE_CFLAGS="-I$(VULKAN_HEADERS_x86_64_DST)/include -I$(VKD3D_x86_64_DST)/include/vkd3d" \
   VKD3D_PE_LIBS="-L$(VKD3D_x86_64_LIBDIR)/vkd3d/x86_64-windows -l:libvkd3d-1.dll -l:libvkd3d-shader-1.dll -l:libvkd3d-utils-1.dll"
 
-WINE_DEPENDS = gst_orc gstreamer gst_base ffmpeg openfst kaldi vosk
+# SpritzWine: upstream wine doesn't use Proton's media (gst/ffmpeg) or speech
+# (openfst/kaldi/vosk/piper) stacks -> dropped for a lean first build. Keep vkd3d (d3d12 builtin);
+# d3d12 for games also comes from the vkd3d-proton DLL override built separately.
+WINE_DEPENDS =
 WINE_i386_DEPENDS = vkd3d
-WINE_x86_64_DEPENDS = piper vkd3d
-WINE_aarch64_DEPENDS = piper
+WINE_x86_64_DEPENDS = vkd3d
+WINE_aarch64_DEPENDS =
 
 WINE_i386_LIBDIR = $(WINE_i386_DST)/lib
 WINE_x86_64_LIBDIR = $(WINE_x86_64_DST)/lib

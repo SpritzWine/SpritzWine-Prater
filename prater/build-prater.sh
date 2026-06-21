@@ -15,11 +15,17 @@ RUST_DIR="$ROOT/spritzwine/rust"                 # under SRCDIR, so mounted at t
 JOBS="${JOBS:-$(nproc)}"
 DOCKER_OPTS="--security-opt label=disable -e SPRITZWINE_RUST_DIR=$RUST_DIR"
 
-echo "==> [1/4] submodules (spritzwine local-override + Proton's components; skip FEX = arm-only)"
-git config submodule.FEX.update none 2>/dev/null || true
+echo "==> [1/4] submodules (spritzwine local-override + the lean component set)"
+# clean any half-registered FEX (arm-only; never built for x86_64) so git submodule ops don't choke
+git config --remove-section submodule.FEX 2>/dev/null || true
+rm -rf FEX .git/modules/FEX 2>/dev/null || true
 git -c protocol.file.allow=always submodule update --init spritzwine
 git -C spritzwine -c protocol.file.allow=always submodule update --init wine
-git -c protocol.file.allow=always submodule update --init --recursive
+# Only what the lean build needs (graphics + VR + fonts + vkd3d + protonfixes); skip the heavy
+# media/speech stack (ffmpeg/gstreamer/openfst/kaldi/vosk/piper/dav1d) + FEX (arm-only).
+git -c protocol.file.allow=always submodule update --init --recursive \
+    dxvk dxvk-nvapi vkd3d vkd3d-proton wineopenxr openvr OpenXR-SDK \
+    Vulkan-Headers SPIRV-Headers glslang fonts/liberation-fonts protonfixes
 
 echo "==> [2/4] Rust crates -> spritzwine/rust/target  (Unix .so + i686/x86_64 gnullvm PE .a)"
 PE64="$RUST_DIR/target/x86_64-pc-windows-gnullvm/release/libwine_ntdll_pe.a"
