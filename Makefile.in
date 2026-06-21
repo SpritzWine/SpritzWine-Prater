@@ -651,6 +651,12 @@ $(eval $(call rules-autoconf,wine,i386,unix))
 $(eval $(call rules-autoconf,wine,x86_64,unix))
 $(eval $(call rules-autoconf,wine,aarch64,unix))
 
+# SpritzWine: upstream wine installs the Windows SDK headers under include/wine/windows/ (not flat in
+# include/), so winelib components (lsteamclient/vrclient/steamexe/wineopenxr) that #include <windef.h>
+# need that dir on the include path too. (new-WoW64: the single x86_64 wine build serves both PE arches.)
+wine_x86_64_INCDIR := $(OBJ)/dst-wine-x86_64/include/wine/windows -I$(OBJ)/dst-wine-x86_64/include
+wine_i386_INCDIR := $(OBJ)/dst-wine-x86_64/include/wine/windows -I$(OBJ)/dst-wine-x86_64/include
+
 $(WINE_SRC)/configure: $(WINE_ORIGIN)/aclocal.m4
 
 # SpritzWine: upstream wine commits the winevulkan generated files (kept in WINE_SOURCE_ARGS), so
