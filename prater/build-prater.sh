@@ -24,8 +24,8 @@ git -C spritzwine -c protocol.file.allow=always submodule update --init wine
 # Only what the lean build needs (graphics + VR + fonts + vkd3d + protonfixes); skip the heavy
 # media/speech stack (ffmpeg/gstreamer/openfst/kaldi/vosk/piper/dav1d) + FEX (arm-only).
 git -c protocol.file.allow=always submodule update --init --recursive \
-    dxvk dxvk-nvapi vkd3d vkd3d-proton wineopenxr openvr OpenXR-SDK \
-    Vulkan-Headers SPIRV-Headers glslang fonts/liberation-fonts protonfixes
+    dxvk dxvk-nvapi vkd3d vkd3d-proton openvr OpenXR-SDK \
+    Vulkan-Headers Vulkan-Loader SPIRV-Headers glslang fonts/liberation-fonts
 
 echo "==> [2/4] Rust crates -> spritzwine/rust/target  (Unix .so + i686/x86_64 gnullvm PE .a)"
 PE64="$RUST_DIR/target/x86_64-pc-windows-gnullvm/release/libwine_ntdll_pe.a"
