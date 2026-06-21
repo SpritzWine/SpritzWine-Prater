@@ -635,7 +635,11 @@ WINE_i386_DEPENDS =
 WINE_x86_64_DEPENDS =
 WINE_aarch64_DEPENDS =
 
-WINE_i386_LIBDIR = $(WINE_i386_DST)/lib
+# SpritzWine new-WoW64: one wine build (x86_64) emits both PE arches, so there is no dst-wine-i386.
+# The winelib components' i386 PE compile/link must use the x86_64 wine tree's installed headers (incl.
+# generated ones like objidlbase.h) + its i386-windows import libs. (WINE_i386_INCDIR overridden below,
+# after the wine rules set its ?= default.)
+WINE_i386_LIBDIR = $(WINE_x86_64_DST)/lib
 WINE_x86_64_LIBDIR = $(WINE_x86_64_DST)/lib
 WINE_aarch64_LIBDIR = $(WINE_aarch64_DST)/lib
 
@@ -650,6 +654,10 @@ $(eval $(call rules-wine-tools,wine,aarch64,unix))
 $(eval $(call rules-autoconf,wine,i386,unix))
 $(eval $(call rules-autoconf,wine,x86_64,unix))
 $(eval $(call rules-autoconf,wine,aarch64,unix))
+
+# SpritzWine new-WoW64: the i386 PE components must include the x86_64 wine's headers (one wine build,
+# both PE arches; dst-wine-i386 doesn't exist). Override the rules-common ?= default set just above.
+WINE_i386_INCDIR := $(WINE_x86_64_DST)/include
 
 $(WINE_SRC)/configure: $(WINE_ORIGIN)/aclocal.m4
 
