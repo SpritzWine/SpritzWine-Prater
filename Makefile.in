@@ -664,8 +664,10 @@ $(OBJ)/.wine-x86_64-post-build:
 	$(call install-strip,$(WINE_x86_64_DST)/bin/wine,$(DST_DIR)/bin)
 	$(call install-strip,$(WINE_x86_64_DST)/bin/wineserver,$(DST_DIR)/bin)
 	mkdir -p $(DST_DIR)/lib/wine/i386-unix
-	$(call install-strip,$(WINE_x86_64_DST)/lib/wine/x86_64-unix/wine64,$(DST_DIR)/lib/wine/i386-unix)
-	$(call install-strip,$(WINE_x86_64_DST)/lib/wine/x86_64-unix/wine64-preloader,$(DST_DIR)/lib/wine/i386-unix)
+	# SpritzWine: new-WoW64 names the loader wine/wine-preloader (not wine64); install them under the
+	# wine64 names Proton's dist expects -- our 64-bit loader handles both 32- and 64-bit Windows apps.
+	$(OBJCOPY) $(OBJCOPY_FLAGS) --strip-debug $(WINE_x86_64_DST)/lib/wine/x86_64-unix/wine $(DST_DIR)/lib/wine/i386-unix/wine64
+	$(OBJCOPY) $(OBJCOPY_FLAGS) --strip-debug $(WINE_x86_64_DST)/lib/wine/x86_64-unix/wine-preloader $(DST_DIR)/lib/wine/i386-unix/wine64-preloader
 	cp -a $(WINE_x86_64_DST)/bin/msidb $(DST_DIR)/bin/
 
 	mkdir -p $(DST_DIR)/share
