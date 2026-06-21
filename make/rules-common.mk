@@ -148,21 +148,13 @@ ifeq ($(1),wine)
 $(2)_$(3)_ENV += \
     CROSSCFLAGS="$$($(2)_$(3)_INCFLAGS) $$($(2)_CFLAGS) $$($(3)_CFLAGS) $$(CFLAGS)" \
     CROSSLDFLAGS="$$($(2)_$(3)-windows_LIBFLAGS) $$($(2)_$(3)_LIBFLAGS) $$($(2)_LDFLAGS) $$($(3)_LDFLAGS) $$(LDFLAGS)" \
-    i386_AR="$$(i386-windows_TARGET)-ar" \
-    i386_RANLIB="$$(i386-windows_TARGET)-ranlib" \
-    i386_CC="$$(i386-windows_TARGET)-gcc" \
-    i386_CXX="$$(i386-windows_TARGET)-g++" \
-    i386_LD="$$(i386-windows_TARGET)-ld" \
+    $$(if $$(filter clang,$$(MINGW_TYPE)),,i386_AR="$$(i386-windows_TARGET)-ar" i386_RANLIB="$$(i386-windows_TARGET)-ranlib" i386_CC="$$(i386-windows_TARGET)-gcc" i386_CXX="$$(i386-windows_TARGET)-g++" i386_LD="$$(i386-windows_TARGET)-ld") \
     i386_CFLAGS="$$($(2)_i386_INCFLAGS) $$($(2)_CFLAGS) $$(i386_CFLAGS) $$(CFLAGS)" \
     i386_CPPFLAGS="$$($(2)_i386_INCFLAGS) $$($(2)_CFLAGS) $$(i386_CFLAGS) $$(CFLAGS)" \
     i386_CXXFLAGS="$$($(2)_i386_INCFLAGS) -std=c++17 $$($(2)_CFLAGS) $$(i386_CFLAGS) $$(CFLAGS)" \
     i386_LDFLAGS="$$($(2)_i386-windows_LIBFLAGS) $$($(2)_i386_LIBFLAGS) $$($(2)_LDFLAGS) $$(i386_LDFLAGS) $$(LDFLAGS)" \
     i386_PKG_CONFIG_LIBDIR="/usr/lib/$$(i386-windows_LIBDIR)/pkgconfig:/usr/share/pkgconfig" \
-    x86_64_AR="$$(x86_64-windows_TARGET)-ar" \
-    x86_64_RANLIB="$$(x86_64-windows_TARGET)-ranlib" \
-    x86_64_CC="$$(x86_64-windows_TARGET)-gcc" \
-    x86_64_CXX="$$(x86_64-windows_TARGET)-g++" \
-    x86_64_LD="$$(x86_64-windows_TARGET)-ld" \
+    $$(if $$(filter clang,$$(MINGW_TYPE)),,x86_64_AR="$$(x86_64-windows_TARGET)-ar" x86_64_RANLIB="$$(x86_64-windows_TARGET)-ranlib" x86_64_CC="$$(x86_64-windows_TARGET)-gcc" x86_64_CXX="$$(x86_64-windows_TARGET)-g++" x86_64_LD="$$(x86_64-windows_TARGET)-ld") \
     x86_64_CFLAGS="$$($(2)_x86_64_INCFLAGS) $$($(2)_CFLAGS) $$(x86_64_CFLAGS) $$(CFLAGS)" \
     x86_64_CPPFLAGS="$$($(2)_x86_64_INCFLAGS) $$($(2)_CFLAGS) $$(x86_64_CFLAGS) $$(CFLAGS)" \
     x86_64_CXXFLAGS="$$($(2)_x86_64_INCFLAGS) -std=c++17 $$($(2)_CFLAGS) $$(x86_64_CFLAGS) $$(CFLAGS)" \
