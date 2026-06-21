@@ -28,7 +28,9 @@ SW_SUBS=$(git config -f .gitmodules --get-regexp '\.path$' | awk '{print $2}' \
           | grep -vE "^($SW_SKIP)$" \
           | while read -r p; do git ls-files --stage -- "$p" 2>/dev/null | grep -q '^160000' && echo "$p"; done)
 echo "    components:" $SW_SUBS
-git -c protocol.file.allow=always submodule update --init --recursive $SW_SUBS
+# --force repairs broken-but-"correct"-gitlink checkouts (e.g. a nested subproject dir left empty by
+# an interrupted earlier init), which a plain update silently skips.
+git -c protocol.file.allow=always submodule update --init --force --recursive $SW_SUBS
 
 echo "==> [2/4] Rust crates -> spritzwine/rust/target  (Unix .so + i686/x86_64 gnullvm PE .a)"
 PE64="$RUST_DIR/target/x86_64-pc-windows-gnullvm/release/libwine_ntdll_pe.a"
