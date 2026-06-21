@@ -91,7 +91,7 @@ windows_ARCHS = $(subst -windows,,$(filter %-windows,$(ARCHS)))
 # SpritzWine: components excluded from the dist for a lean build -- our upstream Wine 11.11 does not
 # use Proton's media (gstreamer/ffmpeg) or speech/TTS (openfst/kaldi/vosk/piper) stacks. The skip is
 # applied at the all/all-dist auto-registration in make/rules-common.mk; default_pfx is trimmed to match.
-SPRITZWINE_SKIP = gst_orc gstreamer gst_base gst_good gst_bad gst_libav gst_plugins_rs ffmpeg dav1d graphene libsoup openfst kaldi vosk piper
+SPRITZWINE_SKIP = gst_orc gstreamer gst_base gst_good gst_bad gst_libav gst_plugins_rs ffmpeg dav1d graphene libsoup openfst kaldi vosk piper vrclient wineopenxr openxr
 
 i386_SOURCE_DATE_EPOCH := $(BASE_SOURCE_DATE_EPOCH)
 x86_64_SOURCE_DATE_EPOCH := $(shell expr $(BASE_SOURCE_DATE_EPOCH) - 10)
@@ -1339,7 +1339,10 @@ endif
 
 # SpritzWine: dropped the gstreamer media backends (gst_good/gst_bad/gst_libav/gst_plugins_rs) --
 # see SPRITZWINE_SKIP. Video/cutscene playback is the tradeoff for a lean first build.
-default_pfx: wine lsteamclient steamexe vrclient wineopenxr $(WINEOPENXR64_JSON) dxvk dxvk-nvapi vkd3d-proton
+# Also dropped the SteamVR components (vrclient/wineopenxr/openxr): they need Proton-specific wine
+# APIs (ProcessWineUnixPid, VkCreateInfoWineDeviceCallback, __wine_set_unix_env) our upstream Wine
+# 11.11 doesn't carry. Non-VR games are unaffected; revisit when those wine patches are ported.
+default_pfx: wine lsteamclient steamexe dxvk dxvk-nvapi vkd3d-proton
 	find $(DST_LIBDIR)/wine -type f -execdir chmod a-w '{}' '+'
 	rm -rf $(abspath $(DIST_PREFIX))
 	rm -rf $(abspath $(DIST_PREFIX_ARM64))
