@@ -75,7 +75,10 @@ ARCHS := i386-windows x86_64-windows
 TARGET_ARCH ?= x86_64
 
 ifeq ($(TARGET_ARCH),x86_64)
-	ARCHS += i386-unix x86_64-unix
+	# SpritzWine: new-WoW64 -- a single 64-bit unix host runs both 32- and 64-bit Windows apps (via
+	# PE), so we DON'T build a separate 32-bit unix wine. Matches our wine and avoids needing 32-bit
+	# Rust unix libs. The i386 PE arch stays (i386-windows below) for dxvk/vkd3d-proton.
+	ARCHS += x86_64-unix
 else ifeq ($(TARGET_ARCH),arm64)
 	ARCHS += aarch64-unix aarch64-windows arm64ec-windows
 else
@@ -623,19 +626,13 @@ WINE_x86_64_AUTOCONF_ARGS = \
 WINE_aarch64_AUTOCONF_ARGS = \
   --enable-archs=$(call list-join,$(comma),arm64ec aarch64 $(filter-out arm64ec aarch64 $(unix_ARCHS),$(windows_ARCHS)))
 
-WINE_i386_AUTOCONF_ARGS += \
-  VKD3D_PE_CFLAGS="-I$(VULKAN_HEADERS_i386_DST)/include -I$(VKD3D_i386_DST)/include/vkd3d" \
-  VKD3D_PE_LIBS="-L$(VKD3D_i386_LIBDIR)/vkd3d/i386-windows -l:libvkd3d-1.dll -l:libvkd3d-shader-1.dll -l:libvkd3d-utils-1.dll"
-WINE_x86_64_AUTOCONF_ARGS += \
-  VKD3D_PE_CFLAGS="-I$(VULKAN_HEADERS_x86_64_DST)/include -I$(VKD3D_x86_64_DST)/include/vkd3d" \
-  VKD3D_PE_LIBS="-L$(VKD3D_x86_64_LIBDIR)/vkd3d/x86_64-windows -l:libvkd3d-1.dll -l:libvkd3d-shader-1.dll -l:libvkd3d-utils-1.dll"
-
-# SpritzWine: upstream wine doesn't use Proton's media (gst/ffmpeg) or speech
-# (openfst/kaldi/vosk/piper) stacks -> dropped for a lean first build. Keep vkd3d (d3d12 builtin);
-# d3d12 for games also comes from the vkd3d-proton DLL override built separately.
+# SpritzWine: drop the external vkd3d -- its VKD3D_PE_LIBS use GNU-ld '-l:libvkd3d-1.dll' syntax that
+# lld-link (our clang/lld PE side) cannot open. Wine builds wined3d against its OWN bundled libs/vkd3d
+# instead; d3d12 for games comes from the vkd3d-proton DLL override. (Proton's media/speech stacks are
+# also dropped -- upstream Wine 11.11 doesn't use them.)
 WINE_DEPENDS =
-WINE_i386_DEPENDS = vkd3d
-WINE_x86_64_DEPENDS = vkd3d
+WINE_i386_DEPENDS =
+WINE_x86_64_DEPENDS =
 WINE_aarch64_DEPENDS =
 
 WINE_i386_LIBDIR = $(WINE_i386_DST)/lib
