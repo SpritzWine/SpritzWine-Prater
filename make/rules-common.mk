@@ -83,7 +83,10 @@ $(1)-$(3)-dist: $$(OBJ)/.$(1)-$(3)-dist
 all-$(3)-dist $(1)-dist: $(1)-$(3)-dist
 .PHONY: all-$(3)-dist $(1)-dist
 
+# SpritzWine: skip components listed in SPRITZWINE_SKIP (lean build -- no Proton media/speech stack).
+ifeq ($$(filter $(1),$$(SPRITZWINE_SKIP)),)
 all-dist: $(1)-dist
+endif
 .PHONY: all-dist
 
 
@@ -93,7 +96,9 @@ $(1)-$(3): $(1)-$(3)-configure $(1)-$(3)-build $(1)-$(3)-dist
 all-$(3) $(1): $(1)-$(3)
 .PHONY: all-$(3) $(1)
 
+ifeq ($$(filter $(1),$$(SPRITZWINE_SKIP)),)
 all: $(1)
+endif
 .PHONY: all
 
 $(2)_$(3)_INCFLAGS = $$(foreach d,$$($(2)_$(3)_DEPS),-I$$($$(d)_$(3)_INCDIR))
