@@ -433,6 +433,19 @@ $(eval $(call rules-makedep,lsteamclient,i386))
 $(eval $(call rules-makedep,lsteamclient,x86_64))
 $(eval $(call rules-makedep,lsteamclient,aarch64))
 
+# SpritzWine: Proton's setup_prefix copies $(DST_BASE)/steamclient(64).dll (= lsteamclient, the Steam
+# bridge) over the real Valve steamclient pulled from legacycompat. Without that dist-root file the
+# game loads the REAL steamclient64.dll, which needs tier0_s64/vstdlib_s64 -> the classic SteamAPI_Init
+# crash. Upstream's Makefile never emits it (lsteamclient installs only under lib/wine/), so create it
+# from the built lsteamclient (one wine build serves both PE arches in new-WoW64).
+DIST_STEAMCLIENT64 := $(DST_BASE)/steamclient64.dll
+DIST_STEAMCLIENT   := $(DST_BASE)/steamclient.dll
+$(DIST_STEAMCLIENT64): $(OBJ)/.lsteamclient-x86_64-build
+	cp -a $(LSTEAMCLIENT_x86_64_DST)/lib/wine/x86_64-windows/lsteamclient.dll $@
+$(DIST_STEAMCLIENT): $(OBJ)/.lsteamclient-x86_64-build
+	cp -a $(LSTEAMCLIENT_x86_64_DST)/lib/wine/i386-windows/lsteamclient.dll $@
+all-dist: $(DIST_STEAMCLIENT64) $(DIST_STEAMCLIENT)
+
 
 ##
 ## openxr
