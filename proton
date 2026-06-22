@@ -1451,6 +1451,11 @@ class Session:
                 "beclient.dll": "b,n",
                 "beclient_x64.dll": "b,n",
                 "winebth.sys": "d", #disable winebth.sys as it crashes winedevice.exe
+                # SpritzWine: VR isn't built, so disable vrclient -- steam.exe LoadLibrary's it and a
+                # foreign-wine vrclient left in a reused prefix asserts in our wine. Disabled -> NULL
+                # -> steam.exe logs "skipping initialization" and loads lsteamclient separately.
+                "vrclient": "d",
+                "vrclient_x64": "d",
         }
 
         # CW Bug 21737. Locoland executable happens to be steam.exe.
