@@ -1106,21 +1106,23 @@ class CompatData:
                         os.makedirs(os.path.dirname(dstvdf), exist_ok=True)
                         shutil.copyfile(srcvdf, dstvdf)
 
+                # SpritzWine: VR (vrclient/wineopenxr) is skipped in this build, so these copies are
+                # best-effort (optional=True) -- a missing source must not abort prefix setup.
                 #copy openvr files into place
                 makedirs(self.prefix_dir + "/drive_c/vrclient/bin")
                 try_copy(g_proton.arch_pe_dir("wine", True) + "vrclient.dll", "drive_c/vrclient/bin",
-                        prefix=self.prefix_dir, track_file=tracked_files, link_debug=True)
+                        prefix=self.prefix_dir, track_file=tracked_files, link_debug=True, optional=True)
                 try_copy(g_proton.arch_pe_dir("wine", False) + "vrclient_x64.dll", "drive_c/vrclient/bin",
-                        prefix=self.prefix_dir, track_file=tracked_files, link_debug=True)
+                        prefix=self.prefix_dir, track_file=tracked_files, link_debug=True, optional=True)
 
                 try_copy(g_proton.arch_pe_dir("wine/dxvk", True) + "openvr_api_dxvk.dll", "drive_c/windows/syswow64",
-                        prefix=self.prefix_dir, track_file=tracked_files, link_debug=True)
+                        prefix=self.prefix_dir, track_file=tracked_files, link_debug=True, optional=True)
                 try_copy(g_proton.arch_pe_dir("wine/dxvk", False) + "openvr_api_dxvk.dll", "drive_c/windows/system32",
-                        prefix=self.prefix_dir, track_file=tracked_files, link_debug=True)
+                        prefix=self.prefix_dir, track_file=tracked_files, link_debug=True, optional=True)
 
                 makedirs(self.prefix_dir + "/drive_c/openxr")
                 try_copy(g_proton.dist_dir + "share/openxr/wineopenxr64.json", "drive_c/openxr",
-                        prefix=self.prefix_dir, track_file=tracked_files, link_debug=True)
+                        prefix=self.prefix_dir, track_file=tracked_files, link_debug=True, optional=True)
 
                 if use_wined3d:
                     dxvkfiles = []
