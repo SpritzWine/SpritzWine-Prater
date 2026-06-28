@@ -668,6 +668,25 @@ $(eval $(call rules-autoconf,wine,i386,unix))
 $(eval $(call rules-autoconf,wine,x86_64,unix))
 $(eval $(call rules-autoconf,wine,aarch64,unix))
 
+# SpritzWine: build the Rust pieces wine links, before the wine build. Two kinds:
+#  - Unix cdylibs (libwine_ntdll.so -> ntdll.so, libwine_comdlg32.so -> comdlg32.so),
+#    linked via RPATH and dlopen'd at runtime;
+#  - the PE ntdll staticlib (libwine_ntdll_pe.a -> ntdll.dll), one build per gnullvm arch.
+# All live under SPRITZWINE_RUST_DIR. The steamrt4 SDK ships rust + the targets, so build
+# in-container (keeping target/ ownership consistent). The PE .a is NOT a wine makedep
+# prerequisite, so drop a stale ntdll.dll to force a relink when it changes.
+SPRITZWINE_RUST_SRC := $(SRCDIR)/spritzwine/rust
+SPRITZWINE_RUST_SRCS := $(shell find $(SPRITZWINE_RUST_SRC) -name target -prune -o -name '*.rs' -print 2>/dev/null)
+$(OBJ)/.spritzwine-rust: $(SPRITZWINE_RUST_SRCS)
+	cd "$(SPRITZWINE_RUST_SRC)" && cargo build --release -p wine_ntdll -p wine_comdlg32
+	cd "$(SPRITZWINE_RUST_SRC)" && for t in i686-pc-windows-gnullvm x86_64-pc-windows-gnullvm; do \
+		cargo build --release --manifest-path src_dll/ntdll_pe/Cargo.toml --target-dir target --target $$t || exit 1; \
+	done
+	rm -f "$(WINE_x86_64_OBJ)"/dlls/ntdll/i386-windows/ntdll.dll "$(WINE_x86_64_OBJ)"/dlls/ntdll/x86_64-windows/ntdll.dll
+	touch $@
+
+$(OBJ)/.wine-x86_64-build: $(OBJ)/.spritzwine-rust
+
 # SpritzWine new-WoW64: the i386 PE components must include the x86_64 wine's headers (one wine build,
 # both PE arches; dst-wine-i386 doesn't exist). Override the rules-common ?= default set just above.
 WINE_i386_INCDIR := $(WINE_x86_64_DST)/include
