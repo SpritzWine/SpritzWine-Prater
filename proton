@@ -18,6 +18,14 @@ import uuid
 import json
 import time
 
+# SpritzWine: umu-protonfixes (per-game fixes), imported guarded so a missing or
+# broken protonfixes never takes down the proton script -- games still launch.
+try:
+    import protonfixes
+except Exception as exc:
+    sys.stderr.write("proton: protonfixes unavailable (%s); per-game fixes disabled\n" % exc)
+    protonfixes = None
+
 from ctypes import CDLL
 from ctypes import CFUNCTYPE
 from ctypes import POINTER
@@ -2083,6 +2091,17 @@ if __name__ == "__main__":
         g_proton.make_default_prefix()
 
     g_session.init_session(sys.argv[1] != "runinprefix")
+
+    # SpritzWine: apply umu-protonfixes (per-game fixes). umu self-gates internally to
+    # real game launches (waitforexitandrun); guarded so a failure never blocks launch.
+    if protonfixes is not None:
+        try:
+            protonfixes.setup(g_session.env, "PATH", ld_path_var, prepend_to_env_str)
+            protonfixes.setup_mount_drives(setup_dir_drive)
+            protonfixes.winetricks(g_session.env, g_proton.wine_bin, g_proton.wineserver_bin)
+            protonfixes.execute()
+        except Exception as exc:
+            log("protonfixes failed (%s); continuing without per-game fixes" % exc)
 
     #determine mode
     rc = 0

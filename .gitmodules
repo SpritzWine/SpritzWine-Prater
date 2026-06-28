@@ -76,3 +76,7 @@
 	path = spritzwine
 	url = https://codeberg.org/SpritzWine/SpritzWine.git
 	branch = rust
+[submodule "protonfixes"]
+	path = protonfixes
+	url = https://github.com/Open-Wine-Components/umu-protonfixes
+	branch = master
