@@ -33,14 +33,18 @@ echo "    components:" $SW_SUBS
 git -c protocol.file.allow=always submodule update --init --force --recursive $SW_SUBS
 
 echo "==> [2/4] Rust crates -> spritzwine/rust/target  (Unix .so + i686/x86_64 gnullvm PE .a)"
-PE64="$RUST_DIR/target/x86_64-pc-windows-gnullvm/release/libwine_ntdll_pe.a"
+# PE staticlibs are auto-discovered: every src_dll/*_pe builds libwine_<dll>_pe.a for
+# both arches. The avrt one is the newest gate -- if it's missing, (re)build the set.
+PE64="$RUST_DIR/target/x86_64-pc-windows-gnullvm/release/libwine_avrt_pe.a"
 if [ "${FRESH:-0}" = "1" ] || [ ! -f "$PE64" ]; then
   docker run --rm $DOCKER_OPTS -v "$ROOT":"$ROOT" -w "$RUST_DIR" "$IMAGE" bash -c '
     set -e
     cargo build --release -p wine_ntdll
     cargo build --release -p wine_comdlg32
     for t in i686-pc-windows-gnullvm x86_64-pc-windows-gnullvm; do
-      cargo build --release --manifest-path src_dll/ntdll_pe/Cargo.toml --target-dir target --target "$t"
+      for m in src_dll/*_pe/Cargo.toml; do
+        cargo build --release --manifest-path "$m" --target-dir target --target "$t"
+      done
     done'
 else
   echo "    (crates present; FRESH=1 to rebuild)"

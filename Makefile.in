@@ -671,18 +671,26 @@ $(eval $(call rules-autoconf,wine,aarch64,unix))
 # SpritzWine: build the Rust pieces wine links, before the wine build. Two kinds:
 #  - Unix cdylibs (libwine_ntdll.so -> ntdll.so, libwine_comdlg32.so -> comdlg32.so),
 #    linked via RPATH and dlopen'd at runtime;
-#  - the PE ntdll staticlib (libwine_ntdll_pe.a -> ntdll.dll), one build per gnullvm arch.
+#  - PE staticlibs: every rust/src_dll/<dll>_pe builds libwine_<dll>_pe.a (one per
+#    gnullvm arch), linked into dlls/<dll> (ntdll_pe -> ntdll.dll [threadpool/unwind],
+#    avrt_pe -> avrt.dll [MMCSS], ...). Auto-discovered, so a new converted module needs
+#    no edit here.
 # All live under SPRITZWINE_RUST_DIR. The steamrt4 SDK ships rust + the targets, so build
-# in-container (keeping target/ ownership consistent). The PE .a is NOT a wine makedep
-# prerequisite, so drop a stale ntdll.dll to force a relink when it changes.
+# in-container (keeping target/ ownership consistent). The PE .a's are NOT wine makedep
+# prerequisites, so drop the stale dlls to force a relink when they change.
 SPRITZWINE_RUST_SRC := $(SRCDIR)/spritzwine/rust
 SPRITZWINE_RUST_SRCS := $(shell find $(SPRITZWINE_RUST_SRC) -name target -prune -o -name '*.rs' -print 2>/dev/null)
+SPRITZWINE_PE_DLLS := $(patsubst %_pe,%,$(notdir $(wildcard $(SPRITZWINE_RUST_SRC)/src_dll/*_pe)))
 $(OBJ)/.spritzwine-rust: $(SPRITZWINE_RUST_SRCS)
 	cd "$(SPRITZWINE_RUST_SRC)" && cargo build --release -p wine_ntdll -p wine_comdlg32
 	cd "$(SPRITZWINE_RUST_SRC)" && for t in i686-pc-windows-gnullvm x86_64-pc-windows-gnullvm; do \
-		cargo build --release --manifest-path src_dll/ntdll_pe/Cargo.toml --target-dir target --target $$t || exit 1; \
+		for c in $(SPRITZWINE_PE_DLLS); do \
+			cargo build --release --manifest-path src_dll/$${c}_pe/Cargo.toml --target-dir target --target $$t || exit 1; \
+		done; \
 	done
-	rm -f "$(WINE_x86_64_OBJ)"/dlls/ntdll/i386-windows/ntdll.dll "$(WINE_x86_64_OBJ)"/dlls/ntdll/x86_64-windows/ntdll.dll
+	for d in $(SPRITZWINE_PE_DLLS); do \
+		rm -f "$(WINE_x86_64_OBJ)"/dlls/$$d/i386-windows/$$d.dll "$(WINE_x86_64_OBJ)"/dlls/$$d/x86_64-windows/$$d.dll; \
+	done
 	touch $@
 
 $(OBJ)/.wine-x86_64-build: $(OBJ)/.spritzwine-rust
