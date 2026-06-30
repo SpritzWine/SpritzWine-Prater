@@ -671,25 +671,35 @@ $(eval $(call rules-autoconf,wine,aarch64,unix))
 # SpritzWine: build the Rust pieces wine links, before the wine build. Two kinds:
 #  - Unix cdylibs (libwine_ntdll.so -> ntdll.so, libwine_comdlg32.so -> comdlg32.so),
 #    linked via RPATH and dlopen'd at runtime;
-#  - PE staticlibs: every rust/src_dll/<dll>_pe builds libwine_<dll>_pe.a (one per
-#    gnullvm arch), linked into dlls/<dll> (ntdll_pe -> ntdll.dll [threadpool/unwind],
-#    avrt_pe -> avrt.dll [MMCSS], ...). Auto-discovered, so a new converted module needs
-#    no edit here.
+#  - PE staticlibs: every <name>_pe crate builds libwine_<name>_pe.a (one per gnullvm
+#    arch), linked into the Wine module dlls/<name> -- user DLLs under src_dll/ (ntdll_pe
+#    -> ntdll.dll [threadpool/unwind], avrt_pe -> avrt.dll [MMCSS]), kernel drivers under
+#    src_sys/ (hidparse_pe -> hidparse.sys [HID descriptor parser]). Auto-discovered from
+#    both trees, so a new converted module needs no edit here.
 # All live under SPRITZWINE_RUST_DIR. The steamrt4 SDK ships rust + the targets, so build
 # in-container (keeping target/ ownership consistent). The PE .a's are NOT wine makedep
-# prerequisites, so drop the stale dlls to force a relink when they change.
+# prerequisites, so drop the stale module image to force a relink when they change.
 SPRITZWINE_RUST_SRC := $(SRCDIR)/spritzwine/rust
 SPRITZWINE_RUST_SRCS := $(shell find $(SPRITZWINE_RUST_SRC) -name target -prune -o -name '*.rs' -print 2>/dev/null)
-SPRITZWINE_PE_DLLS := $(patsubst %_pe,%,$(notdir $(wildcard $(SPRITZWINE_RUST_SRC)/src_dll/*_pe)))
+# Tree-relative crate dirs (src_dll/<name>_pe = user DLLs, src_sys/<name>_pe = drivers).
+SPRITZWINE_PE_MANIFESTS := $(patsubst $(SPRITZWINE_RUST_SRC)/%,%,$(wildcard $(SPRITZWINE_RUST_SRC)/src_dll/*_pe $(SPRITZWINE_RUST_SRC)/src_sys/*_pe))
 $(OBJ)/.spritzwine-rust: $(SPRITZWINE_RUST_SRCS)
 	cd "$(SPRITZWINE_RUST_SRC)" && cargo build --release -p wine_ntdll -p wine_comdlg32
 	cd "$(SPRITZWINE_RUST_SRC)" && for t in i686-pc-windows-gnullvm x86_64-pc-windows-gnullvm; do \
-		for c in $(SPRITZWINE_PE_DLLS); do \
-			cargo build --release --manifest-path src_dll/$${c}_pe/Cargo.toml --target-dir target --target $$t || exit 1; \
+		for m in $(SPRITZWINE_PE_MANIFESTS); do \
+			cargo build --release --manifest-path $$m/Cargo.toml --target-dir target --target $$t || exit 1; \
 		done; \
 	done
-	for d in $(SPRITZWINE_PE_DLLS); do \
-		rm -f "$(WINE_x86_64_OBJ)"/dlls/$$d/i386-windows/$$d.dll "$(WINE_x86_64_OBJ)"/dlls/$$d/x86_64-windows/$$d.dll; \
+	for m in $(SPRITZWINE_PE_MANIFESTS); do \
+		d=$$(basename $$m _pe); \
+		if [ -d "$(WINE_x86_64_OBJ)"/dlls/$$d ]; then \
+			rm -f "$(WINE_x86_64_OBJ)"/dlls/$$d/i386-windows/$$d.dll "$(WINE_x86_64_OBJ)"/dlls/$$d/x86_64-windows/$$d.dll; \
+		else \
+			for md in "$(WINE_x86_64_OBJ)"/dlls/$$d.*; do \
+				[ -d "$$md" ] || continue; b=$$(basename "$$md"); \
+				rm -f "$$md"/i386-windows/$$b "$$md"/x86_64-windows/$$b; \
+			done; \
+		fi; \
 	done
 	touch $@
 
