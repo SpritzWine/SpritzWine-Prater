@@ -1,3 +1,89 @@
+<p align="center"><img src="spritzwine.png" alt="SpritzWine" width="140"></p>
+
+<h1 align="center">SpritzWine-Prater</h1>
+
+<p align="center"><em>A Proton fork that runs on a Wine we're gradually rewriting in Rust.</em></p>
+
+---
+
+**SpritzWine-Prater** is a fork of [Valve's Proton][valve-proton] (the `proton_11.0`
+branch) with one thing swapped out: instead of Valve's Wine, it builds on
+**[SpritzWine][spritzwine]** — upstream **Wine 11.12** that we are progressively
+*oxidising*, i.e. rewriting security- and performance-sensitive internals in **Rust**.
+Everything else that makes Proton work — `lsteamclient` (the Steam-API bridge), DXVK,
+vkd3d-proton, DXVK-NVAPI, the media stack, protonfixes, the steamrt container build — is
+inherited from Proton and rebuilt against our Wine.
+
+The name is the joke: Wine, but with a little fizz. 🥂
+
+Why a fork instead of a Wine build? Because the real wall for a from-scratch Proton
+alternative is `lsteamclient` — the winelib component that forwards a game's Windows Steam
+API to the host Steam over IPC. It only exists inside Proton's machinery and builds against
+*whatever Wine you give it*. Forking Proton and pointing its Wine submodule at ours
+inherits that entire layer while keeping our Rust + new-WoW64 Wine.
+
+### The oxidation
+
+The point isn't Rust for its own sake — it's targeted at code where memory-safety or
+fearless concurrency actually pays off: untrusted parsers and hot, lock-contended paths.
+Each piece is a self-contained `no_std` PE static library (or a Unix cdylib) linked into the
+matching Wine DLL, host-tested and gated on Wine's own conformance suite so behaviour stays
+bit-identical.
+
+Migrated to Rust so far:
+
+- **NT thread pool** (`dlls/ntdll/threadpool.c`) — the single-pool lock contention removed;
+  measurably more responsive on real games.
+- **`RtlVirtualUnwind2` / SEH unwinder hardening** — bounds-checked stack-frame walking and
+  the `__C_specific_handler` scope-table + i386 SEH-chain walks, so a corrupt or foreign
+  (VMProtect-style) frame can't run the unwinder off into a stack overflow.
+- **MMCSS** (`avrt`) — the multimedia thread-priority scheduler, previously a stub.
+- **HID report-descriptor parser** (`hidparse.sys`) — an untrusted, device-supplied byte
+  stream; the migration found and fixed a real out-of-bounds read.
+- **The whole `HidP_*` engine** (`dlls/hid/hidp.c`) — the caps walk plus every read/write of
+  bit fields in the live, untrusted HID report, now fully bounds-checked.
+- **DualShock 4 / DualSense rumble core** (`winebus.sys`) — the effect mixer and the
+  byte-exact vendor output reports (incl. the Bluetooth CRC32).
+
+Plus Wine-side compatibility and feature work carried in the same tree: DualShock 4 /
+DualSense force feedback on the hidraw backend, DualSense audio-haptics device pairing, a
+bounded GDI DC cache (stops the "out of GDI object handles" class of crash), a cluster of
+controller/HID fixes, and umu-protonfixes integrated so per-game fixes work under Steam.
+
+> ⚠️ Because we track upstream Wine rather than Valve's patched tree, we don't carry Proton's
+> non-upstreamed Wine patches. Wine 11.12 already has ntsync and mfplat upstream, so most of
+> that is moot — but a few titles that depend on a Valve-only patch (some anti-tamper cases)
+> may not launch yet.
+
+### Building
+
+Build the whole thing in-container with the buildscript — do **not** hand-drive `make`:
+
+```bash
+./prater/build-prater.sh
+```
+
+It initialises the submodules (our `spritzwine` Wine as a nested submodule), builds the Rust
+crates inside the SDK container, configures the out-of-tree `build/`, and runs
+`make redist`. The output in `build/redist/` is a Steam compatibility tool; symlink it into
+`~/.steam/root/compatibilitytools.d/` and pick **SpritzWine-Prater** in a game's
+compatibility settings.
+
+### Credits
+
+SpritzWine-Prater stands entirely on the shoulders of [Wine][winehq] and
+[Valve's Proton][valve-proton]; all of their licences and notices are retained. This fork
+only swaps in our Wine and adds the Rust work described above.
+
+[valve-proton]: https://github.com/ValveSoftware/Proton
+[spritzwine]: https://codeberg.org/SpritzWine
+[winehq]: https://www.winehq.org
+
+---
+
+The remainder of this file is Valve's upstream Proton documentation, kept for build details
+and attribution.
+
 Introduction
 ------------
 
