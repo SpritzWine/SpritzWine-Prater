@@ -14,7 +14,19 @@ Everything else that makes Proton work — `lsteamclient` (the Steam-API bridge)
 vkd3d-proton, DXVK-NVAPI, the media stack, protonfixes, the steamrt container build — is
 inherited from Proton and rebuilt against our Wine.
 
-The name is the joke: Wine, but with a little fizz. 🥂
+### The name
+
+*SpritzWine* is [the parent project's][spritzwine] toast to Vienna: Wine — the compatibility
+layer — with a generous splash of Rust, poured like a *G'spritzter*, the city's house drink of
+white wine and soda.
+
+*Prater* keeps the postcard going. The **Wiener Prater** is Vienna's great public park and
+funfair — the Riesenrad, the chestnut promenades, the place you actually go to *play*. Which is
+just what a Proton fork is for: [Proton][valve-proton] is Wine dressed up for the Steam arcade,
+so **SpritzWine-Prater** is the SpritzWine you carry over to the Prater for an afternoon of
+games. (And — *Prater*, *Proton* — same opening notes, same job.) *Prost!* 🥂
+
+### Why a fork?
 
 Why a fork instead of a Wine build? Because the real wall for a from-scratch Proton
 alternative is `lsteamclient` — the winelib component that forwards a game's Windows Steam
@@ -46,9 +58,11 @@ Migrated to Rust so far:
   byte-exact vendor output reports (incl. the Bluetooth CRC32).
 
 Plus Wine-side compatibility and feature work carried in the same tree: DualShock 4 /
-DualSense force feedback on the hidraw backend, DualSense audio-haptics device pairing, a
-bounded GDI DC cache (stops the "out of GDI object handles" class of crash), a cluster of
-controller/HID fixes, and umu-protonfixes integrated so per-game fixes work under Steam.
+DualSense force feedback on the hidraw backend, DualSense audio-haptics device pairing
+(the container-ID pairing follows [ClearlyClaire][clairepatches]'s Wine patches, via the
+[Haptic-Feedback-Linux][haptics] collection), a bounded GDI DC cache (stops the "out of GDI
+object handles" class of crash), a cluster of controller/HID fixes, and umu-protonfixes
+integrated so per-game fixes work under Steam.
 
 > ⚠️ Because we track upstream Wine rather than Valve's patched tree, we don't carry Proton's
 > non-upstreamed Wine patches. Wine 11.12 already has ntsync and mfplat upstream, so most of
@@ -78,6 +92,8 @@ only swaps in our Wine and adds the Rust work described above.
 [valve-proton]: https://github.com/ValveSoftware/Proton
 [spritzwine]: https://codeberg.org/SpritzWine
 [winehq]: https://www.winehq.org
+[clairepatches]: https://github.com/ClearlyClaire
+[haptics]: https://github.com/Mutcholoko/Haptic-Feedback-Linux
 
 ---
 
