@@ -26,10 +26,9 @@ just what a Proton fork is for: [Proton][valve-proton] is Wine dressed up for th
 so **SpritzWine-Prater** is the SpritzWine you carry over to the Prater for an afternoon of
 games. (And — *Prater*, *Proton* — same opening notes, same job.) *Prost!* 🥂
 
-### Why a fork?
+### Why a fork, not just a Wine build?
 
-Why a fork instead of a Wine build? Because the real wall for a from-scratch Proton
-alternative is `lsteamclient` — the winelib component that forwards a game's Windows Steam
+Because the real wall for a from-scratch Proton alternative is `lsteamclient` — the winelib component that forwards a game's Windows Steam
 API to the host Steam over IPC. It only exists inside Proton's machinery and builds against
 *whatever Wine you give it*. Forking Proton and pointing its Wine submodule at ours
 inherits that entire layer while keeping our Rust + new-WoW64 Wine.
