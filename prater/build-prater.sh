@@ -34,10 +34,18 @@ git -c protocol.file.allow=always submodule update --init --force --recursive $S
 
 echo "==> [2/4] Rust crates -> spritzwine/rust/target  (Unix .so + i686/x86_64 gnullvm PE .a)"
 # PE staticlibs are auto-discovered from both trees: src_dll/*_pe (user DLLs) and
-# src_sys/*_pe (kernel drivers). The hidparse one is the newest gate -- if it's
-# missing, (re)build the set.
-PE64="$RUST_DIR/target/x86_64-pc-windows-gnullvm/release/libwine_hidparse_pe.a"
-if [ "${FRESH:-0}" = "1" ] || [ ! -f "$PE64" ]; then
+# src_sys/*_pe (kernel drivers). Pre-build them here so every one exists before
+# `make redist` links the wine dlls -- otherwise a NEW crate's .a (not yet on
+# disk from a prior build) races the -j dll link that references it, and the dll
+# fails with "undefined symbol: rs_*". So the gate must fire if ANY discovered
+# crate's x86_64 .a is missing, not just a single hard-coded one.
+PE_MISSING=0
+for c in "$RUST_DIR"/src_dll/*_pe "$RUST_DIR"/src_sys/*_pe; do
+  [ -d "$c" ] || continue
+  a="$RUST_DIR/target/x86_64-pc-windows-gnullvm/release/libwine_$(basename "$c").a"
+  [ -f "$a" ] || PE_MISSING=1
+done
+if [ "${FRESH:-0}" = "1" ] || [ "$PE_MISSING" = "1" ]; then
   docker run --rm $DOCKER_OPTS -v "$ROOT":"$ROOT" -w "$RUST_DIR" "$IMAGE" bash -c '
     set -e
     cargo build --release -p wine_ntdll
