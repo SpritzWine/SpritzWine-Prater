@@ -669,7 +669,8 @@ $(eval $(call rules-autoconf,wine,x86_64,unix))
 $(eval $(call rules-autoconf,wine,aarch64,unix))
 
 # SpritzWine: build the Rust pieces wine links, before the wine build. Two kinds:
-#  - Unix cdylibs (libwine_ntdll.so -> ntdll.so, libwine_comdlg32.so -> comdlg32.so),
+#  - Unix cdylibs (libwine_ntdll.so -> ntdll.so, libwine_comdlg32.so -> comdlg32.so,
+#    libwine_winebus.so -> winebus.so),
 #    linked via RPATH and dlopen'd at runtime;
 #  - PE staticlibs: every <name>_pe crate builds libwine_<name>_pe.a (one per gnullvm
 #    arch), linked into the Wine module dlls/<name> -- user DLLs under src_dll/ (ntdll_pe
@@ -684,7 +685,7 @@ SPRITZWINE_RUST_SRCS := $(shell find $(SPRITZWINE_RUST_SRC) -name target -prune 
 # Tree-relative crate dirs (src_dll/<name>_pe = user DLLs, src_sys/<name>_pe = drivers).
 SPRITZWINE_PE_MANIFESTS := $(patsubst $(SPRITZWINE_RUST_SRC)/%,%,$(wildcard $(SPRITZWINE_RUST_SRC)/src_dll/*_pe $(SPRITZWINE_RUST_SRC)/src_sys/*_pe))
 $(OBJ)/.spritzwine-rust: $(SPRITZWINE_RUST_SRCS)
-	cd "$(SPRITZWINE_RUST_SRC)" && cargo build --release -p wine_ntdll -p wine_comdlg32
+	cd "$(SPRITZWINE_RUST_SRC)" && cargo build --release -p wine_ntdll -p wine_comdlg32 -p wine_winebus
 	cd "$(SPRITZWINE_RUST_SRC)" && for t in i686-pc-windows-gnullvm x86_64-pc-windows-gnullvm; do \
 		for m in $(SPRITZWINE_PE_MANIFESTS); do \
 			cargo build --release --manifest-path $$m/Cargo.toml --target-dir target --target $$t || exit 1; \
