@@ -25,3 +25,10 @@ RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \
       | sh -s -- -y --default-toolchain stable --profile minimal \
  && rustup target add i686-pc-windows-gnullvm x86_64-pc-windows-gnullvm \
  && rustc --version && rustup target list --installed
+
+# Full ntsync UAPI header (vendored from kernel >= 6.14). The SDK ships a 6.10-era STUB
+# (only NTSYNC_IOC_CREATE_SEM/SEM_POST), so wine's configure sets HAVE_LINUX_NTSYNC_H=1
+# but sync.c / server/inproc_sync.c compile-gate on NTSYNC_IOC_EVENT_READ and silently
+# drop the whole ntsync fast path. Overwriting the stub compiles ntsync IN; at runtime
+# wine still falls back to server sync when /dev/ntsync is absent.
+COPY linux-ntsync.h /usr/include/linux/ntsync.h
