@@ -438,18 +438,20 @@ $(eval $(call rules-makedep,lsteamclient,i386))
 $(eval $(call rules-makedep,lsteamclient,x86_64))
 $(eval $(call rules-makedep,lsteamclient,aarch64))
 
-# SpritzWine: Proton's setup_prefix copies $(DST_BASE)/steamclient(64).dll (= lsteamclient, the Steam
-# bridge) over the real Valve steamclient pulled from legacycompat. Without that dist-root file the
-# game loads the REAL steamclient64.dll, which needs tier0_s64/vstdlib_s64 -> the classic SteamAPI_Init
-# crash. Upstream's Makefile never emits it (lsteamclient installs only under lib/wine/), so create it
-# from the built lsteamclient (one wine build serves both PE arches in new-WoW64).
-DIST_STEAMCLIENT64 := $(DST_BASE)/steamclient64.dll
-DIST_STEAMCLIENT   := $(DST_BASE)/steamclient.dll
-$(DIST_STEAMCLIENT64): $(OBJ)/.lsteamclient-x86_64-build
-	cp -a $(LSTEAMCLIENT_x86_64_DST)/lib/wine/x86_64-windows/lsteamclient.dll $@
-$(DIST_STEAMCLIENT): $(OBJ)/.lsteamclient-x86_64-build
-	cp -a $(LSTEAMCLIENT_x86_64_DST)/lib/wine/i386-windows/lsteamclient.dll $@
-all-dist: $(DIST_STEAMCLIENT64) $(DIST_STEAMCLIENT)
+# SpritzWine: NO dist-root steamclient(64).dll -- deliberately, like upstream Proton.
+#
+# The fork used to emit one (a copy of lsteamclient.dll), because setup_prefix copies
+# $(DST_BASE)/steamclient(64).dll into the prefix over the real Valve steamclient from
+# legacycompat, and vanilla wine has no way to bridge the real one. On the spritzvalve
+# (proton_11.0) base that hack is actively harmful: a PE copied to an arbitrary prefix
+# path is not a wine builtin, so it has NO unixlib -- lsteamclient's __wine_unix_call
+# then fails and its STEAMCLIENT_CALL assert(!status) aborts SteamAPI_Init with
+# EXCEPTION_WINE_ASSERTION inside steamclient64!CreateInterface (every Steam title).
+#
+# Valve's wine bridges the REAL steamclient instead: ntdll/unix/loader.c patches jump
+# thunks from the real steamclient's entry points into the builtin lsteamclient
+# (steamclient_handle_fault / steamclient_write_jump_*). lsteamclient stays a proper
+# builtin PE+unixlib pair under lib/wine/, which is all it needs.
 
 
 ##
