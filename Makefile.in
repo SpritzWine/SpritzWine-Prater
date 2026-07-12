@@ -88,10 +88,13 @@ endif
 unix_ARCHS = $(subst -unix,,$(filter %-unix,$(ARCHS)))
 windows_ARCHS = $(subst -windows,,$(filter %-windows,$(ARCHS)))
 
-# SpritzWine: components excluded from the dist for a lean build -- our upstream Wine 11.11 does not
-# use Proton's media (gstreamer/ffmpeg) or speech/TTS (openfst/kaldi/vosk/piper) stacks. The skip is
-# applied at the all/all-dist auto-registration in make/rules-common.mk; default_pfx is trimmed to match.
-SPRITZWINE_SKIP = gst_orc gstreamer gst_base gst_good gst_bad gst_libav gst_plugins_rs ffmpeg dav1d graphene libsoup openfst kaldi vosk piper vrclient wineopenxr openxr
+# SpritzWine: components excluded from the dist for a lean build -- the gstreamer media and
+# speech/TTS (openfst/kaldi/vosk/piper) stacks stay out. The skip is applied at the all/all-dist
+# auto-registration in make/rules-common.mk; default_pfx is trimmed to match.
+# Re-enabled on the spritzvalve (proton_11.0) wine base: ffmpeg (winedmo's vendored libavcodec
+# compiles against it) and the SteamVR components vrclient/wineopenxr/openxr (the Proton wine
+# APIs they need are native to the Valve base).
+SPRITZWINE_SKIP = gst_orc gstreamer gst_base gst_good gst_bad gst_libav gst_plugins_rs dav1d graphene libsoup openfst kaldi vosk piper
 
 i386_SOURCE_DATE_EPOCH := $(BASE_SOURCE_DATE_EPOCH)
 x86_64_SOURCE_DATE_EPOCH := $(shell expr $(BASE_SOURCE_DATE_EPOCH) - 10)
@@ -311,6 +314,10 @@ $(eval $(call rules-meson,gst_bad,aarch64,unix))
 ## FFmpeg
 ##
 
+# SpritzWine: was matroska-only (gst-libav era). Widened for winedmo (WMF media playback):
+# the containers/codecs WMF titles actually ship -- mp4/mov, asf/wmv+wma, avi, mp3/ogg/wav/flac,
+# h264/hevc/vp8/vp9/vc1+wmv3 video, aac/wma/vorbis/opus/pcm audio. Decode only, no external
+# codec libs needed.
 FFMPEG_CONFIGURE_ARGS := \
 	--enable-shared \
 	--disable-static \
@@ -318,7 +325,10 @@ FFMPEG_CONFIGURE_ARGS := \
 	--disable-programs \
 	--disable-doc \
 	--disable-inline-asm \
-	--enable-demuxer=matroska \
+	--enable-protocol=file \
+	--enable-demuxer=matroska,mov,asf,avi,mpegts,mp3,ogg,wav,flac \
+	--enable-parser=h264,hevc,vc1,vp8,vp9,aac,mpegaudio,vorbis,opus \
+	--enable-decoder=h264,hevc,vp8,vp9,vc1,wmv1,wmv2,wmv3,msmpeg4v3,aac,mp3,wmav2,wmapro,vorbis,opus,flac,pcm_s16le,pcm_f32le \
 
 FFMPEG_i386-unix_CONFIGURE_ARGS := \
 	--cross-prefix=i686-linux-gnu- \
@@ -340,13 +350,8 @@ $(eval $(call rules-configure,ffmpeg,i386,unix))
 $(eval $(call rules-configure,ffmpeg,x86_64,unix))
 $(eval $(call rules-configure,ffmpeg,aarch64,unix))
 
-## Only use ffmpeg to build gst-libav; we don't ship it.
-$(OBJ)/.ffmpeg-i386-dist:
-	touch $@
-$(OBJ)/.ffmpeg-x86_64-dist:
-	touch $@
-$(OBJ)/.ffmpeg-aarch64-dist:
-	touch $@
+# SpritzWine: ffmpeg used to be a gst-libav-only build input with a no-op dist ("we don't
+# ship it"). winedmo.so links it at runtime now, so the default dist rule ships its libs.
 
 ##
 ## gst-libav
@@ -649,9 +654,10 @@ WINE_aarch64_AUTOCONF_ARGS = \
 
 # SpritzWine: drop the external vkd3d -- its VKD3D_PE_LIBS use GNU-ld '-l:libvkd3d-1.dll' syntax that
 # lld-link (our clang/lld PE side) cannot open. Wine builds wined3d against its OWN bundled libs/vkd3d
-# instead; d3d12 for games comes from the vkd3d-proton DLL override. (Proton's media/speech stacks are
-# also dropped -- upstream Wine 11.11 doesn't use them.)
-WINE_DEPENDS =
+# instead; d3d12 for games comes from the vkd3d-proton DLL override. The gstreamer/speech stacks stay
+# dropped; ffmpeg is BACK for the spritzvalve base -- winedmo's vendored libavcodec compiles against
+# the vendored ffmpeg (n4.3.3) via the dependency pkg-config env, exactly Valve's arrangement.
+WINE_DEPENDS = ffmpeg
 WINE_i386_DEPENDS =
 WINE_x86_64_DEPENDS =
 WINE_aarch64_DEPENDS =
@@ -1429,11 +1435,11 @@ endif
 ##
 
 # SpritzWine: dropped the gstreamer media backends (gst_good/gst_bad/gst_libav/gst_plugins_rs) --
-# see SPRITZWINE_SKIP. Video/cutscene playback is the tradeoff for a lean first build.
-# Also dropped the SteamVR components (vrclient/wineopenxr/openxr): they need Proton-specific wine
-# APIs (ProcessWineUnixPid, VkCreateInfoWineDeviceCallback, __wine_set_unix_env) our upstream Wine
-# 11.11 doesn't carry. Non-VR games are unaffected; revisit when those wine patches are ported.
-default_pfx: wine lsteamclient steamexe dxvk dxvk-nvapi vkd3d-proton
+# see SPRITZWINE_SKIP; winedmo (ffmpeg-backed) covers WMF media playback instead.
+# SteamVR components (vrclient/wineopenxr) are BACK: the Proton wine APIs they need
+# (ProcessWineUnixPid, VkCreateInfoWineDeviceCallback, __wine_set_unix_env) are native
+# to the spritzvalve proton_11.0 wine base.
+default_pfx: wine lsteamclient steamexe vrclient wineopenxr $(WINEOPENXR64_JSON) dxvk dxvk-nvapi vkd3d-proton
 	find $(DST_LIBDIR)/wine -type f -execdir chmod a-w '{}' '+'
 	rm -rf $(abspath $(DIST_PREFIX))
 	rm -rf $(abspath $(DIST_PREFIX_ARM64))

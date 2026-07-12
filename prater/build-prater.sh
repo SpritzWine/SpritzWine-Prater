@@ -23,7 +23,8 @@ git -c protocol.file.allow=always submodule update --init spritzwine
 git -C spritzwine -c protocol.file.allow=always submodule update --init wine
 # Init every real submodule gitlink EXCEPT the heavy media/speech/arm stack our wine doesn't use.
 # (Dynamic, so we track Valve's actual paths instead of a brittle hand-list.)
-SW_SKIP='FEX|ffmpeg|gstreamer|gst-libav|gst-orc|gst-plugins-rs|dav1d|openfst|kaldi|vosk-api|piper|graphene|libsoup|spritzwine'
+# ffmpeg is IN (winedmo links the vendored n4.3.3); gstreamer/speech stacks stay out.
+SW_SKIP='FEX|gstreamer|gst-libav|gst-orc|gst-plugins-rs|dav1d|openfst|kaldi|vosk-api|piper|graphene|libsoup|spritzwine'
 SW_SUBS=$(git config -f .gitmodules --get-regexp '\.path$' | awk '{print $2}' \
           | grep -vE "^($SW_SKIP)$" \
           | while read -r p; do git ls-files --stage -- "$p" 2>/dev/null | grep -q '^160000' && echo "$p"; done)
