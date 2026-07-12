@@ -1510,6 +1510,16 @@ class Session:
                 ]:
             self.env["WINE_DISABLE_GAMESCOPE_MAX_SIZE_HACK"] = "1"
 
+        # SpritzWine: Denuvo/VMProtect anti-tamper checksums its own image pages and
+        # needs Windows' write-copy semantics for image mappings (the spritzvalve wine
+        # base carries Valve's WINE_SIMULATE_WRITECOPY patchset, but it is per-game
+        # opt-in). Without it AFOP hangs pre-D3D12 in runaway RtlVirtualUnwind2 churn
+        # (crashed outright at ~13s on the pre-Valve wine base).
+        if "WINE_SIMULATE_WRITECOPY" not in self.env and appid in [
+                    "2840770", # Avatar: Frontiers of Pandora
+                ]:
+            self.env["WINE_SIMULATE_WRITECOPY"] = "1"
+
     def init_wine(self):
         if "HOST_LC_ALL" in self.env and len(self.env["HOST_LC_ALL"]) > 0:
             #steam sets LC_ALL=C to help some games, but Wine requires the real value
