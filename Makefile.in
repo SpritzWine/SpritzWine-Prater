@@ -625,6 +625,14 @@ WINE_SOURCE_ARGS = \
   --exclude include/wine/server_protocol.h \
   --exclude server/request_handlers.h \
   --exclude server/request_trace.h \
+  --exclude include/wine/vulkan.h \
+  --exclude dlls/winevulkan/vulkan_thunks.c \
+  --exclude dlls/winevulkan/vulkan_thunks.h \
+  --exclude dlls/winevulkan/loader_thunks.c \
+  --exclude dlls/winevulkan/loader_thunks.h \
+  --exclude dlls/winevulkan/winevulkan.json \
+  --exclude dlls/winevulkan/winevulkan.spec \
+  --exclude dlls/vulkan-1/vulkan-1.spec \
 
 # SpritzWine: upstream Wine 11.11 (not Proton's patched wine). Drop --enable-werror -- our
 # Rust-integrated clang PE build emits warnings Proton's wine doesn't.
@@ -712,11 +720,35 @@ WINE_i386_INCDIR := $(WINE_x86_64_DST)/include
 
 $(WINE_SRC)/configure: $(WINE_ORIGIN)/aclocal.m4
 
-# SpritzWine: upstream wine commits the winevulkan generated files (kept in WINE_SOURCE_ARGS), so
-# make_vulkan -- which needs a vk.xml our wine doesn't ship -- is skipped here.
 $(OBJ)/.wine-post-source:
 	-cd $(WINE_SRC) && tools/make_specfiles
 	touch $@
+
+# SpritzWine: which generated files exist depends on the wine base. The vanilla-11.12-based
+# branches commit the winevulkan outputs but ship no vk.xml; the proton_11.0-based
+# spritzvalve branches follow Valve and ship vk.xml + make_vulkan instead of the outputs.
+# These must be file rules hung on the configure stamps (the rules-wine-requests pattern):
+# .wine-post-source is only ever reached order-only, so an existing stamp never re-fires
+# after the first build -- exactly how the winevulkan/syscall generation got skipped when
+# the wine base changed under an already-configured build tree.
+ifneq ($(wildcard $(SRCDIR)/spritzwine/wine/dlls/winevulkan/vk.xml),)
+$(WINE_SRC)/include/wine/vulkan.h: $(WINE_ORIGIN)/dlls/winevulkan/vk.xml $(WINE_ORIGIN)/dlls/winevulkan/make_vulkan | $(OBJ)/.wine-post-source
+	@echo ":: wine-vulkaning wine..." >&2
+	cd "$(WINE_SRC)/dlls/winevulkan" && XDG_CACHE_HOME="$(OBJ)/.cache" python3 ./make_vulkan
+$(OBJ)/.wine-i386-configure: $(WINE_SRC)/include/wine/vulkan.h
+$(OBJ)/.wine-x86_64-configure: $(WINE_SRC)/include/wine/vulkan.h
+$(OBJ)/.wine-aarch64-configure: $(WINE_SRC)/include/wine/vulkan.h
+endif
+
+# The syscall headers (excluded from the rsync, so a base switch leaves stale ones in
+# src-wine): regenerate whenever the syscall-carrying specs or the tool change.
+$(OBJ)/.wine-specfiles: $(WINE_ORIGIN)/dlls/ntdll/ntdll.spec $(WINE_ORIGIN)/dlls/win32u/win32u.spec $(WINE_ORIGIN)/tools/make_specfiles | $(OBJ)/.wine-post-source
+	@echo ":: wine-specfiling wine..." >&2
+	cd "$(WINE_SRC)" && tools/make_specfiles syscalls
+	touch $@
+$(OBJ)/.wine-i386-configure: $(OBJ)/.wine-specfiles
+$(OBJ)/.wine-x86_64-configure: $(OBJ)/.wine-specfiles
+$(OBJ)/.wine-aarch64-configure: $(OBJ)/.wine-specfiles
 
 $(OBJ)/.wine-x86_64-post-build:
 	mkdir -p $(DST_DIR)/bin
