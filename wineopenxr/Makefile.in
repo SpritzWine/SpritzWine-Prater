@@ -2,7 +2,10 @@ MODULE     = wineopenxr.dll
 UNIXLIB    = wineopenxr.so
 IMPORTS    = advapi32 user32 dxgi winevulkan
 
-EXTRADEFS  = -DWINE_NO_LONG_TYPES
+# SpritzWine: WINE_NO_LONG_TYPES dropped -- it retypes DWORD to unsigned int, which
+# collides with clang's MSVC-mode __readfsdword(unsigned long) builtin on the i386 PE
+# side (winnt.h's _MSC_VER NtCurrentTeb path). vrclient/lsteamclient build without it
+# too; the cost is only long-vs-int format-string warnings.
 
 SOURCES = \
 	openxr.c \
