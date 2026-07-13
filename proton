@@ -1713,6 +1713,7 @@ class Session:
         self.check_environment("PROTON_NO_D3D11", "nod3d11")
         self.check_environment("PROTON_NO_D3D10", "nod3d10")
         self.check_environment("PROTON_NO_FSYNC", "nofsync")
+        self.check_environment("PROTON_NO_NTSYNC", "nontsync")
         self.check_environment("PROTON_FORCE_LARGE_ADDRESS_AWARE", "forcelgadd")
         self.check_environment("PROTON_OLD_GL_STRING", "oldglstr")
         self.check_environment("PROTON_HIDE_NVIDIA_GPU", "hidenvgpu")
@@ -1731,6 +1732,18 @@ class Session:
             self.env.pop("WINEFSYNC", "")
         else:
             self.env["WINEFSYNC"] = "1"
+
+        # SpritzWine: wineserver reads PROTON_NO_NTSYNC straight from the environment
+        # (server/inproc_sync.c get_inproc_device_fd), so the knob only needed plumbing
+        # to be settable per game via the compat config / protonfixes, like Valve's other
+        # toggles. OPEN BUG (2026-07-13): ntsync deadlocks 32-bit CEF launchers (Ubisoft
+        # Connect hangs at "ConnectView: Using CEF with native rendering", all threads
+        # parked in /dev/ntsync ioctls). 64-bit titles are fine, and upstream Proton never
+        # hits it because it ships a native 32-bit unix side while we build new-WoW64.
+        # Default stays ON (Valve parity) until the new-WoW64 x ntsync path is root-caused;
+        # affected games opt out via PROTON_NO_NTSYNC=1 (see protonfixes 2840770).
+        if "nontsync" in self.compat_config:
+            self.env["PROTON_NO_NTSYNC"] = "1"
 
         if "oldglstr" in self.compat_config:
             #mesa override
