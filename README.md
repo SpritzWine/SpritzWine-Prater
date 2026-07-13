@@ -7,12 +7,32 @@
 ---
 
 **SpritzWine-Prater** is a fork of [Valve's Proton][valve-proton] (the `proton_11.0`
-branch) with one thing swapped out: instead of Valve's Wine, it builds on
-**[SpritzWine][spritzwine]** — upstream **Wine 11.12** that we are progressively
-*oxidising*, i.e. rewriting security- and performance-sensitive internals in **Rust**.
-Everything else that makes Proton work — `lsteamclient` (the Steam-API bridge), DXVK,
-vkd3d-proton, DXVK-NVAPI, the media stack, protonfixes, the steamrt container build — is
-inherited from Proton and rebuilt against our Wine.
+branch) with one thing swapped out: instead of Valve's Wine submodule, it builds on
+**[SpritzWine][spritzwine]**'s Wine — Valve's Proton Wine with parts of it progressively
+*oxidised*, i.e. rewritten in **Rust**. Everything else that makes Proton work —
+`lsteamclient` (the Steam-API bridge), DXVK, vkd3d-proton, DXVK-NVAPI, the media stack,
+protonfixes, the steamrt container build — is inherited from Proton and rebuilt against our
+Wine.
+
+**This repo is the thing you install.** The others are upstream of it:
+
+| | |
+| :--- | :--- |
+| **SpritzWine-Prater** | *this repo* — the Steam Play compatibility tool. Current tag: `prater-11.0-0.2.0`. |
+| **[SpritzWine][spritzwine]** | the Wine-plus-Rust superproject (the `rust/` crates + its own `wine`). Prater's `spritzwine` submodule, branch `rust`. |
+| **spritzvalve** | the *Wine branch* SpritzWine pins: Valve's Proton Wine with our Rust tiers stitched on. Currently tag `spritzvalve-11.0-1`. |
+| **soda-\*** | the curated patch *tiers* spritzvalve is stitched from, kept separate so they can be rebased onto a new Wine base one at a time. |
+
+So Wine does **not** come from Proton's top-level `wine` submodule (there isn't one) — it
+arrives one level down, through SpritzWine:
+
+```
+SpritzWine-Prater --submodule spritzwine--> SpritzWine (branch rust)
+SpritzWine        --submodule wine------->  wine @ spritzvalve-11.0-1
+```
+
+`Makefile.in` does the redirect with `$(eval $(call rules-source,wine,$(SRCDIR)/spritzwine/wine))`.
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the whole picture.
 
 ### The name
 
@@ -28,10 +48,11 @@ games. (And — *Prater*, *Proton* — same opening notes, same job.) *Prost!* �
 
 ### Why a fork, not just a Wine build?
 
-Because the real wall for a from-scratch Proton alternative is `lsteamclient` — the winelib component that forwards a game's Windows Steam
-API to the host Steam over IPC. It only exists inside Proton's machinery and builds against
-*whatever Wine you give it*. Forking Proton and pointing its Wine submodule at ours
-inherits that entire layer while keeping our Rust + new-WoW64 Wine.
+Because the real wall for a from-scratch Proton alternative is `lsteamclient` — the winelib
+component that forwards a game's Windows Steam API to the host Steam over IPC. It only exists
+inside Proton's machinery and builds against *whatever Wine you give it*. Forking Proton and
+pointing its Wine build rules at ours inherits that entire layer while keeping our Rust +
+new-WoW64 Wine.
 
 ### The oxidation
 
@@ -41,32 +62,28 @@ Each piece is a self-contained `no_std` PE static library (or a Unix cdylib) lin
 matching Wine DLL, host-tested and gated on Wine's own conformance suite so behaviour stays
 bit-identical.
 
-Migrated to Rust so far:
+Linked into the Wine that **this pin actually builds** (`spritzvalve-11.0-1`):
 
-- **NT thread pool** (`dlls/ntdll/threadpool.c`) — the single-pool lock contention removed;
-  measurably more responsive on real games.
-- **`RtlVirtualUnwind2` / SEH unwinder hardening** — bounds-checked stack-frame walking and
-  the `__C_specific_handler` scope-table + i386 SEH-chain walks, so a corrupt or foreign
-  (VMProtect-style) frame can't run the unwinder off into a stack overflow.
-- **MMCSS** (`avrt`) — the multimedia thread-priority scheduler, previously a stub.
 - **HID report-descriptor parser** (`hidparse.sys`) — an untrusted, device-supplied byte
   stream; the migration found and fixed a real out-of-bounds read.
 - **The whole `HidP_*` engine** (`dlls/hid/hidp.c`) — the caps walk plus every read/write of
   bit fields in the live, untrusted HID report, now fully bounds-checked.
-- **DualShock 4 / DualSense rumble core** (`winebus.sys`) — the effect mixer and the
-  byte-exact vendor output reports (incl. the Bluetooth CRC32).
+- **MMCSS** (`avrt`) — the multimedia thread-priority scheduler, previously a stub.
+- **comdlg32 portal file chooser** — the native open/save dialog via the XDG desktop portal,
+  through a WoW64 unix-call thunk so it works from 32- and 64-bit apps.
 
-Plus Wine-side compatibility and feature work carried in the same tree: DualShock 4 /
-DualSense force feedback on the hidraw backend, DualSense audio-haptics device pairing
-(the container-ID pairing follows [ClearlyClaire][clairepatches]'s Wine patches, via the
-[Haptic-Feedback-Linux][haptics] collection), a bounded GDI DC cache (stops the "out of GDI
-object handles" class of crash), a cluster of controller/HID fixes, and umu-protonfixes
-integrated so per-game fixes work under Steam.
+Written, but **not in this pin yet**: the ntdll work (thread pool, `RtlVirtualUnwind2` /
+SEH-unwinder hardening, LZNT1) and the DualSense/controller work (winebus rumble, dinput,
+mmdevapi haptics pairing). Those live on the `soda-ntdll` and `soda-glorious` tiers, which
+have not been stitched onto the spritzvalve base yet — so don't expect them in a build from
+this tree. `spritzwine/rust/` contains the crates regardless, which is why the build script
+compiles them.
 
-> ⚠️ Because we track upstream Wine rather than Valve's patched tree, we don't carry Proton's
-> non-upstreamed Wine patches. Wine 11.12 already has ntsync and mfplat upstream, so most of
-> that is moot — but a few titles that depend on a Valve-only patch (some anti-tamper cases)
-> may not launch yet.
+> Prater's Wine is Valve's Proton Wine, **not** upstream WineHQ. Valve-only patchsets are
+> present and load-bearing: the steamclient jump thunks that make `SteamAPI_Init` work at
+> all, and `WINE_SIMULATE_WRITECOPY` (a per-game opt-in that anti-tamper needs). An earlier
+> iteration of this fork sat on upstream Wine 11.12 instead; moving to the Valve base is what
+> made the anti-tamper titles work.
 
 ### Building
 
@@ -76,11 +93,54 @@ Build the whole thing in-container with the buildscript — do **not** hand-driv
 ./prater/build-prater.sh
 ```
 
-It initialises the submodules (our `spritzwine` Wine as a nested submodule), builds the Rust
-crates inside the SDK container, configures the out-of-tree `build/`, and runs
-`make redist`. The output in `build/redist/` is a Steam compatibility tool; symlink it into
-`~/.steam/root/compatibilitytools.d/` and pick **SpritzWine-Prater** in a game's
-compatibility settings.
+It inits the submodules (SpritzWine, then *its* Wine, then Proton's components minus the
+heavy media/speech stacks we don't build), builds the Rust crates in the SDK container,
+configures the out-of-tree `build/`, and runs `make redist`. Needs `docker` and the build
+image from `prater/build-env.Dockerfile`.
+
+The Steam compat-tool directory is a **symlink** to the build output:
+
+```
+~/.steam/root/compatibilitytools.d/SpritzWine-Prater -> <repo>/build/redist
+```
+
+so there is no install step — **every rebuild is live immediately**. Pick
+**SpritzWine-Prater** in a game's compatibility settings.
+
+### Traps
+
+Three things that have cost real debugging time. Details in
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+1. **Prefix staleness.** Proton skips its builtin-DLL pass (`update_builtin_libs` — every DLL
+   symlink/copy into the prefix) whenever `<compatdata>/version` + `config_info` still look
+   current. Nothing in that check reflects what your build put in `files/`. After changing
+   what the tool installs, `rm <compatdata>/version <compatdata>/config_info` or you will
+   debug stale files.
+2. **No dist-root `steamclient(64).dll`** — deliberate, matching upstream Proton. The fork
+   used to emit one and it broke `SteamAPI_Init` for *every* Steam title: a PE copied to an
+   arbitrary prefix path is not a Wine builtin, so it has no unixlib. Valve's Wine bridges the
+   *real* steamclient with jump thunks instead. See the comment in `Makefile.in`.
+3. **Generated Wine files.** Valve ships generators, not outputs (`configure`,
+   `include/wine/vulkan.h`, the syscall headers, the wineserver protocol). `Makefile.in`
+   regenerates them, and `make_vulkan` needs a writable `XDG_CACHE_HOME` in-container.
+
+### Known issues
+
+- **ntsync deadlocks 32-bit CEF launchers.** Ubisoft Connect (`upc.exe` +
+  `UplayWebCore.exe`, both 32-bit CEF/Chromium) hangs right after `ConnectView: Using CEF
+  with native rendering`, every thread parked in a `/dev/ntsync` ioctl. 64-bit titles are
+  fine. Workaround: `PROTON_NO_NTSYNC=1` (plumbed as the `nontsync` compat-config knob).
+  Suspected cause: we build new-WoW64 — 32-bit PEs on one 64-bit unix side, with zero `.so`
+  in `files/lib/wine/i386-unix/` — while upstream Proton ships a native 32-bit unix side, so
+  ntsync × new-WoW64 × 32-bit is a combination upstream never exercises. **Not root-caused;
+  ntsync stays on by default.**
+- Per-game fixes come from two places: the `protonfixes` submodule (appid-keyed `.py`) and
+  the `proton` script's own hardcoded appid lists. Avatar: Frontiers of Pandora (`2840770`)
+  is in the latter: it needs `WINE_SIMULATE_WRITECOPY=1`, or its Denuvo anti-tamper — which
+  checksums its own image pages — hangs the game pre-D3D12.
+
+Verified working: **Avatar: Frontiers of Pandora**, **Risk of Rain 2**, **Watch Dogs: Legion**.
 
 ### Credits
 
@@ -91,8 +151,6 @@ only swaps in our Wine and adds the Rust work described above.
 [valve-proton]: https://github.com/ValveSoftware/Proton
 [spritzwine]: https://codeberg.org/SpritzWine
 [winehq]: https://www.winehq.org
-[clairepatches]: https://github.com/ClearlyClaire
-[haptics]: https://github.com/Mutcholoko/Haptic-Feedback-Linux
 
 ---
 
@@ -424,7 +482,7 @@ the Wine prefix. Removing the option will revert to the previous behavior.
 | `nod3d10`             | `PROTON_NO_D3D10`                  | Disable `d3d10.dll` and `dxgi.dll`, for d3d10 games which can fall back to and run better with d3d9. |
 | `dxvkd3d8`            | `PROTON_DXVK_D3D8`                 | Use DXVK's `d3d8.dll`. |
 | `nofsync`             | `PROTON_NO_FSYNC`                  | Do not use futex-based in-process synchronization primitives. (Automatically disabled on systems with no `FUTEX_WAIT_MULTIPLE` support.) |
-|                       | `PROTON_NO_NTSYNC`                 | Do not use ntsync. |
+| `nontsync`            | `PROTON_NO_NTSYNC`                 | Do not use ntsync. (SpritzWine-Prater: the `nontsync` compat-config string is ours; see [Known issues](#known-issues) — needed by 32-bit CEF launchers.) |
 |                       | `HOST_LC_ALL`                      | Set value to a locale to override all other system locale settings for a game.  This variable should be used instead of `LC_ALL`. |
 | `disablenvapi`        | `PROTON_DISABLE_NVAPI`             | Disable NVIDIA's NVAPI GPU support library. |
 | `nativevulkanloader`  |                                    | Use the Vulkan loader shipped with the game instead of Proton's built-in Vulkan loader. This breaks VR support, but is required by a few games. |
