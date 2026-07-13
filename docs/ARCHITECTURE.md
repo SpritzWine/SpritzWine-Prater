@@ -164,24 +164,19 @@ into the builtin lsteamclient (`steamclient_handle_fault` / `steamclient_write_j
 `dlls/ntdll/unix/loader.c`). lsteamclient stays a proper builtin PE+unixlib pair under
 `lib/wine/`, which is all it ever needed.
 
-## Known issue: ntsync deadlocks 32-bit CEF launchers
+## ntsync
 
-**Open bug. Not root-caused. ntsync stays on by default.**
+**On by default, matching Valve.** `PROTON_NO_NTSYNC=1` is plumbed as the `nontsync`
+compat-config string in the `proton` script (`check_environment("PROTON_NO_NTSYNC",
+"nontsync")`). wineserver reads the variable straight from the environment in
+`server/inproc_sync.c`; the plumbing exists so the knob is settable per game rather than only
+globally. It is an escape hatch, not a workaround for a known bug.
 
-Ubisoft Connect (`upc.exe` + `UplayWebCore.exe`, both 32-bit CEF/Chromium) hangs immediately
-after `ConnectView: Using CEF with native rendering`, with every thread parked in a
-`/dev/ntsync` ioctl. 64-bit titles are unaffected.
-
-Working theory: we build **new-WoW64** — 32-bit PEs run on a single 64-bit Unix side, and our
-`files/lib/wine/i386-unix/` contains **zero `.so` files** (only `wine64` and
-`wine64-preloader`). Upstream Proton, GE-Proton and CachyOS all ship a *native* 32-bit Unix
-side with 36+ `i386-unix` `.so`s. So "ntsync × new-WoW64 × 32-bit" is a combination upstream
-never exercises, and we can't rule out our side of it yet.
-
-Workaround: `PROTON_NO_NTSYNC=1`, plumbed as the `nontsync` compat-config string in the
-`proton` script (`check_environment("PROTON_NO_NTSYNC", "nontsync")`). wineserver reads the
-variable straight from the environment in `server/inproc_sync.c`; the plumbing exists so the
-knob is settable per game rather than only globally.
+One trap, recorded so it is not walked into twice: under ntsync *every* wait is an ioctl, so
+threads parked in a `/dev/ntsync` ioctl are what a **healthy** process looks like — not a
+deadlock. A working Ubisoft Connect sits at 47 of 75 threads in exactly that state. We once
+read that as a hang and shipped a per-game ntsync opt-out for it; retested 2026-07-13, both
+Ubisoft titles boot with ntsync on, and the opt-out is gone.
 
 ## Per-game fixes
 

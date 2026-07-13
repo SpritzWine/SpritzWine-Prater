@@ -127,14 +127,6 @@ Three things that have cost real debugging time. Details in
 
 ### Known issues
 
-- **ntsync deadlocks 32-bit CEF launchers.** Ubisoft Connect (`upc.exe` +
-  `UplayWebCore.exe`, both 32-bit CEF/Chromium) hangs right after `ConnectView: Using CEF
-  with native rendering`, every thread parked in a `/dev/ntsync` ioctl. 64-bit titles are
-  fine. Workaround: `PROTON_NO_NTSYNC=1` (plumbed as the `nontsync` compat-config knob).
-  Suspected cause: we build new-WoW64 — 32-bit PEs on one 64-bit unix side, with zero `.so`
-  in `files/lib/wine/i386-unix/` — while upstream Proton ships a native 32-bit unix side, so
-  ntsync × new-WoW64 × 32-bit is a combination upstream never exercises. **Not root-caused;
-  ntsync stays on by default.**
 - Per-game fixes come from two places: the `protonfixes` submodule (appid-keyed `.py`) and
   the `proton` script's own hardcoded appid lists. Avatar: Frontiers of Pandora (`2840770`)
   is in the latter: it needs `WINE_SIMULATE_WRITECOPY=1`, or its Denuvo anti-tamper — which
@@ -482,7 +474,7 @@ the Wine prefix. Removing the option will revert to the previous behavior.
 | `nod3d10`             | `PROTON_NO_D3D10`                  | Disable `d3d10.dll` and `dxgi.dll`, for d3d10 games which can fall back to and run better with d3d9. |
 | `dxvkd3d8`            | `PROTON_DXVK_D3D8`                 | Use DXVK's `d3d8.dll`. |
 | `nofsync`             | `PROTON_NO_FSYNC`                  | Do not use futex-based in-process synchronization primitives. (Automatically disabled on systems with no `FUTEX_WAIT_MULTIPLE` support.) |
-| `nontsync`            | `PROTON_NO_NTSYNC`                 | Do not use ntsync. (SpritzWine-Prater: the `nontsync` compat-config string is ours; see [Known issues](#known-issues) — needed by 32-bit CEF launchers.) |
+| `nontsync`            | `PROTON_NO_NTSYNC`                 | Do not use ntsync. (SpritzWine-Prater: the `nontsync` compat-config string is ours. ntsync is **on by default**, matching Valve; this is an escape hatch.) |
 |                       | `HOST_LC_ALL`                      | Set value to a locale to override all other system locale settings for a game.  This variable should be used instead of `LC_ALL`. |
 | `disablenvapi`        | `PROTON_DISABLE_NVAPI`             | Disable NVIDIA's NVAPI GPU support library. |
 | `nativevulkanloader`  |                                    | Use the Vulkan loader shipped with the game instead of Proton's built-in Vulkan loader. This breaks VR support, but is required by a few games. |
