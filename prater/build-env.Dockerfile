@@ -32,3 +32,13 @@ RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \
 # drop the whole ntsync fast path. Overwriting the stub compiles ntsync IN; at runtime
 # wine still falls back to server sync when /dev/ntsync is absent.
 COPY linux-ntsync.h /usr/include/linux/ntsync.h
+
+# The image's own fingerprint (prater/ci/stamp.sh: this Dockerfile with comments stripped,
+# plus the vendored linux-ntsync.h hashed byte-for-byte since it is COPY'd in verbatim).
+# Baking it in lets a CI job compare the image it is RUNNING IN
+# against the commit it is building -- force_pull is off and the tag is local, so nothing
+# else can tell a stale image from a fresh one. The workflows assert it, and
+# build-prater.sh discards build/'s configure caches when it changes (CI only).
+# Keep this the LAST layer (the stamp changes on every edit; everything above stays cached).
+# ./prater/ci/rebuild.sh does the stamp+build+verify dance in the right order.
+COPY ci/build-env.sha256 /etc/spritzwine/build-env.sha256
