@@ -34,7 +34,20 @@ $$(OBJ)/.$(1)-post-source: $$(OBJ)/.$(1)-source
 $(1)-source: $$(OBJ)/.$(1)-post-source
 .PHONY: $(1)-source
 
+# SpritzWine: honour SPRITZWINE_SKIP here too -- the same filter rules-common.mk applies to
+# `all` and `all-dist`. Without it, `all-source` still rsyncs the source of EVERY component,
+# including the ones we never build. Their submodules are never checked out (see SW_SKIP in
+# prater/build-prater.sh), so rsync fails with code 23 and takes `all` down with it:
+#
+#     rsync: change_dir ".../gstreamer/subprojects/gstreamer" failed: No such file or directory
+#     make: *** [Makefile.in:225: .gstreamer-source] Error 23
+#
+# It only ever worked on a dev box that still had those submodules from an older full init; a
+# COLD tree -- CI, or a fresh clone -- has never had them. Skipping a component has to mean
+# skipping its source too: there is nothing to sync, and nothing to sync it for.
+ifeq ($$(filter $(1),$$(SPRITZWINE_SKIP)),)
 all-source: $(1)-source
+endif
 .PHONY: all-source
 
 all: all-source

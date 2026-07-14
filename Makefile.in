@@ -1507,10 +1507,24 @@ DIST_OFL_LICENSE := $(DST_BASE)/LICENSE.OFL
 $(DIST_OFL_LICENSE): $(OFL_LICENSE)
 	cp -a $< $@
 
-AV1_PATENTS := $(SRCDIR)/dav1d/doc/PATENTS
+# dav1d is not built here (see SPRITZWINE_SKIP: winedmo/ffmpeg covers media playback), so the
+# submodule is never checked out -- and its AV1 patent grant has nothing to cover, because no
+# AV1 decoder ships. Upstream Proton dists the grant unconditionally, which on a tree without
+# dav1d fails the whole redist with:
+#
+#     make: *** No rule to make target '../dav1d/doc/PATENTS', needed by 'dist/PATENTS.AV1'
+#
+# It only ever built here because a dev box had the submodule checked out from an earlier full
+# init; a COLD tree (CI, or a fresh clone) has never had it. So: dist the grant when the source
+# is actually present, and skip it when the component it covers is not in the build.
+AV1_PATENTS := $(wildcard $(SRCDIR)/dav1d/doc/PATENTS)
+ifneq ($(AV1_PATENTS),)
 DIST_AV1_PATENTS := $(DST_BASE)/PATENTS.AV1
 $(DIST_AV1_PATENTS): $(AV1_PATENTS)
 	cp -a $< $@
+else
+DIST_AV1_PATENTS :=
+endif
 
 all-dist: $(DIST_LICENSE) $(DIST_OFL_LICENSE) $(DIST_AV1_PATENTS)
 
