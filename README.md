@@ -107,6 +107,20 @@ The Steam compat-tool directory is a **symlink** to the build output:
 so there is no install step — **every rebuild is live immediately**. Pick
 **SpritzWine-Prater** in a game's compatibility settings.
 
+To hand out a build, `./prater/package.sh` turns `build/redist` into
+`dist/SpritzWine-Prater-<version>.tar.xz` (with a `build-manifest.txt` recording the
+SpritzWine pin and the wine commit under it). CI runs the same two scripts.
+
+### CI
+
+`.forgejo/workflows/` — a cheap hosted lane (lint, python syntax, **spritzwine pin sanity**)
+and, on a self-hosted runner whose job container *is* the build image, the real one: build →
+package → **[`prater/ci/smoke.sh`](prater/ci/smoke.sh)**. The smoke gate exists because every
+regression this fork has shipped compiled fine — it boots a fresh prefix and runs PE sync
+fixtures in both bitnesses with ntsync on *and* off. `integrate.yml` builds and smokes a new
+SpritzWine commit and opens the `spritzwine: bump to …` PR only when it passes.
+Setup (runner labels, `/dev/ntsync`, caches, tokens): [prater/ci/README.md](prater/ci/README.md).
+
 ### Traps
 
 Three things that have cost real debugging time. Details in

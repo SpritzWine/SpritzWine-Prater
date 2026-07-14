@@ -1,0 +1,88 @@
+# The cheap lane (seconds).
+#
+# Runs on OUR runner, like every other lane in the org -- nothing here depends on Codeberg's
+# hosted capacity. It stays cheap by doing only the checks that need no build: shell/python
+# syntax, and the consistency invariants that have actually bitten this fork -- a spritzwine
+# pin that is not on `rust`, and a build image that no longer matches the Dockerfile the
+# workflows assume.
+#
+# It shares the runner with the heavy lanes, and the runner is `capacity: 1`, so a lint job
+# queues behind a running Proton build rather than racing it for cores. That is the right
+# trade: lint is a gate, not a latency budget.
+#
+# The real gate (build + smoke) lives in build.yml: a Proton build is hours cold.
+
+name: lint
+
+on:
+  push:
+    branches: [prater]
+  pull_request:
+
+jobs:
+  lint:
+    runs-on: prater-local
+    container:
+      # A plain debian, not the build image: this lane must stay seconds, and it needs
+      # nothing from the 7.7 GB steamrt4 SDK. The runner pulls it once and caches it.
+      image: docker.io/library/debian:stable-slim
+    steps:
+      # Not actions/checkout: the runner executes actions *inside* the job container and
+      # this image has no node. A checkout is three lines of git (beisl does the same).
+      - name: Checkout
+        run: |
+          apt-get -qq update
+          apt-get -qq install -y --no-install-recommends git ca-certificates shellcheck python3 >/dev/null
+          url="$FORGEJO_SERVER_URL/$FORGEJO_REPOSITORY"
+          git init -q .
+          git fetch -q --depth 1 "$url" "$FORGEJO_SHA" || git fetch -q --depth 1 "$url" "$FORGEJO_REF"
+          git checkout -q FETCH_HEAD
+
+      - name: shellcheck (our scripts)
+        run: shellcheck prater/build-prater.sh prater/package.sh prater/ci/smoke.sh prater/ci/quiet.sh prater/ci/rebuild.sh prater/ci/stamp.sh
+
+      - name: shellcheck (Valve's configure.sh, errors only)
+        # Upstream's, not ours -- gate on real errors, don't bikeshed its style. SC2145 is a
+        # pre-existing finding in Valve's dependency_command() (an unquoted "${@:-...}" in a
+        # message); excluded so this lane reports OUR regressions, not theirs.
+        run: shellcheck -S error -e SC2145 configure.sh
+
+      - name: python syntax
+        # Top-level only: protonfixes/ is a submodule and this lane deliberately does not
+        # check submodules out -- it must stay seconds, not minutes.
+        run: python3 -m py_compile proton steampipe_fixups.py default_pfx.py filelock.py
+
+      - name: spritzwine pin sanity
+        # The gitlink must be a real commit AND an ancestor of SpritzWine's `rust` branch.
+        # A pin left behind by a rebase (the commit no longer reachable) builds fine from a
+        # warm tree and fails only on a cold clone -- i.e. for everyone but the author.
+        run: |
+          pin=$(git rev-parse "HEAD:spritzwine")
+          echo "spritzwine pin: $pin"
+          git clone -q --filter=tree:0 --no-checkout \
+            https://codeberg.org/SpritzWine/SpritzWine.git /tmp/sw
+          git -C /tmp/sw cat-file -e "$pin^{commit}" \
+            || { echo "pin $pin does not exist in SpritzWine" >&2; exit 1; }
+          git -C /tmp/sw merge-base --is-ancestor "$pin" origin/rust \
+            || { echo "pin $pin is not an ancestor of SpritzWine's rust branch (rebased away?)" >&2; exit 1; }
+          echo "pin is on rust: $(git -C /tmp/sw log -1 --format='%h %s' "$pin")"
+
+      - name: build image stamp
+        # Catches SAME-COMMIT drift only: the Dockerfile or the vendored ntsync header was
+        # edited but prater/ci/build-env.sha256 was not regenerated. A runner image that is
+        # stale relative to the commit is caught by the build/integrate/release jobs' "Assert
+        # the build image" step instead, via the stamp baked into the image. Complementary,
+        # not redundant -- the assert cannot catch forgot-to-restamp, because a rebuilt image
+        # bakes the stale stamp right in.
+        run: |
+          want=$(cat prater/ci/build-env.sha256)
+          have=$(./prater/ci/stamp.sh)
+          if [ "$want" != "$have" ]; then
+            echo "build env changed but prater/ci/build-env.sha256 was not updated." >&2
+            echo "  recorded: $want" >&2
+            echo "  actual:   $have" >&2
+            echo "Run ./prater/ci/rebuild.sh (it re-stamps FIRST, then builds and verifies the bake)" >&2
+            echo "and commit the updated stamp together with the Dockerfile/header change." >&2
+            exit 1
+          fi
+          echo "build env stamp ok: $have"

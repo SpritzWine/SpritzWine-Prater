@@ -1,0 +1,111 @@
+# The real gate: build Prater and prove the result still runs.
+#
+# Runs on the SELF-HOSTED runner (label `prater-local`), whose job container IS the build
+# image (prater/build-env.Dockerfile -> spritzwine-prater-build:steamrt4). That is the whole
+# trick: no docker-in-docker, no docker socket, no `docker run` from inside a job. The
+# scripts detect they are already inside the image (NATIVE) and build directly.
+#
+# Codeberg's hosted runners cap a job at 2/5/10 minutes and cannot build Proton at all --
+# cold this is hours (wine x2 arches, dxvk, vkd3d-proton, ffmpeg, icu, fonts, rust).
+# See prater/ci/README.md for the runner setup (labels, /cache, /dev/ntsync).
+
+name: build
+
+on:
+  push:
+    branches: [prater]
+  pull_request:
+  workflow_dispatch:
+
+# One Prater build at a time: they share the persistent work tree under /cache.
+concurrency:
+  group: prater-build
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: prater-local
+    container:
+      image: spritzwine-prater-build:steamrt4
+    env:
+      # /cache is bind-mounted into every job container by the runner (see prater/ci/README.md).
+      SRC: /cache/prater/src
+      CARGO_HOME: /cache/cargo
+      CCACHE_DIR: /cache/prater/ccache
+    steps:
+      - name: Sync the persistent work tree
+        # A fresh Forgejo workspace every job would re-clone ~10 submodules (wine, dxvk,
+        # vkd3d-proton, ffmpeg, icu, ...) and throw away build/ -- i.e. every build cold.
+        # So the job works in a warm tree on the cache disk and just moves it to this commit.
+        # `reset --hard` keeps untracked build/ and the submodule checkouts; it does not clean.
+        run: |
+          set -eu
+          git config --global --add safe.directory '*'
+          # SpritzWine's .gitmodules points `wine` at ssh://git@codeberg.org/... .
+          # CI has no SSH key, so a cold tree would die on the nested submodule fetch
+          # with 'Permission denied (publickey)'. Everything here is public: read it
+          # over HTTPS instead. (Old pins carry the ssh URL forever, so this rewrite
+          # has to live here, not only in the current .gitmodules.)
+          git config --global url."https://codeberg.org/".insteadOf "ssh://git@codeberg.org/"
+          mkdir -p "$SRC"
+          [ -d "$SRC/.git" ] || git init -q "$SRC"
+          url="$FORGEJO_SERVER_URL/$FORGEJO_REPOSITORY"
+          git -C "$SRC" fetch -q --tags "$url" "$FORGEJO_SHA" \
+            || git -C "$SRC" fetch -q --tags "$url" "$FORGEJO_REF"
+          git -C "$SRC" reset -q --hard FETCH_HEAD
+          git -C "$SRC" log -1 --format='building %h %s'
+
+      - name: Assert the build image matches this commit
+        # force_pull is off and the tag is local, so the runner CANNOT know its image is
+        # stale -- and a stale image fails hours into a Proton build in whatever way the
+        # difference dictates. The image bakes its stamp (Dockerfile + vendored ntsync
+        # header) in at build time; this turns "stale image" into a 5-second failure with
+        # instructions.
+        run: |
+          set -eu
+          cd "$SRC"
+          want=$(cat prater/ci/build-env.sha256)
+          have=$(cat /etc/spritzwine/build-env.sha256 2>/dev/null || echo "MISSING (image predates stamp-baking)")
+          if [ "$want" != "$have" ]; then
+            echo "The runner's spritzwine-prater-build:steamrt4 image does not match this commit." >&2
+            echo "  repo stamp:  $want" >&2
+            echo "  image stamp: $have" >&2
+            echo "Rebuild it on the runner host from THIS commit:" >&2
+            echo "  ./prater/ci/rebuild.sh   (stamps, builds, verifies the bake, prunes)" >&2
+            exit 1
+          fi
+          echo "image matches: $want"
+
+      - name: Build (NATIVE, inside this image)
+        # build-prater.sh: submodules -> rust crates -> configure.sh --container-engine=none
+        # -> make CONTAINER=1 redist. Incremental thanks to the warm tree + ccache.
+        run: |
+          set -eu
+          mkdir -p "$CARGO_HOME" "$CCACHE_DIR"
+          cd "$SRC"
+          # Through prater/ci/quiet.sh: a Proton build prints tens of thousands of
+          # compiler lines. Full output to the cache disk; heartbeat + phases here,
+          # and on failure the error lines (not just a tail of trailing noise).
+          NATIVE=1 JOBS=$(nproc) ./prater/ci/quiet.sh /cache/prater/build.log ./prater/build-prater.sh
+
+      - name: Package
+        # rm -rf dist: version-named tarball trees (~1.5 GB each) otherwise accumulate in
+        # the warm tree forever, one per built version -- release.yml and integrate.yml
+        # already clear it.
+        run: cd "$SRC" && rm -rf dist && ./prater/package.sh
+
+      - name: Smoke
+        # The gate that matters. A green build has never been evidence in this project: the
+        # lsteamclient assert and the AFOP writecopy crash both compiled. This boots a fresh
+        # prefix and runs the PE sync fixtures in both bitnesses with ntsync on *and* off --
+        # the lane that would have settled the ntsync-deadlock scare in minutes rather than
+        # days. Skips the ntsync lane (loudly, without failing) if /dev/ntsync is absent.
+        run: cd "$SRC" && ./prater/ci/smoke.sh
+
+      - name: Summary
+        if: always()
+        run: |
+          cd "$SRC"
+          echo "prater:     $(git rev-parse --short HEAD)"
+          echo "spritzwine: $(git rev-parse --short HEAD:spritzwine)"
+          ls -l dist/*.tar.xz 2>/dev/null || echo "no tarball (build failed?)"
