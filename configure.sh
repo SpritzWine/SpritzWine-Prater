@@ -143,7 +143,14 @@ function configure() {
     CONTAINER_MOUNT_OPTS=:Z
   fi
 
-  if [[ -n "$arg_container_engine" ]]; then
+  if [[ "$arg_container_engine" == "none" ]]; then
+    # SpritzWine: NATIVE build tree -- the caller is already running inside the SDK image
+    # (this is how CI builds: the job container IS prater/build-env.Dockerfile's image, so
+    # there is no docker inside it and nothing to re-enter). Skip the container probe; the
+    # generated Makefile turns the container-side rules on by itself (Makefile.in).
+    info "Container engine: none -- configuring a native (in-container) build tree."
+    ROOTLESS_CONTAINER=0
+  elif [[ -n "$arg_container_engine" ]]; then
     check_container_engine "$arg_container_engine" "$steamrt_image" || die "Specified container engine \"$arg_container_engine\" doesn't work"
   else
     stat "Trying to find usable container engine."
@@ -307,6 +314,8 @@ usage() {
   "$1" ""
   "$1" "    --container-engine=<engine> Which Docker-compatible container engine to use,"
   "$1" "                                e.g. podman. Tries to do autodiscovery when not specified."
+  "$1" "                                'none' = we are already inside the SDK image: build"
+  "$1" "                                natively, no re-entry (used by CI / NATIVE=1)."
   "$1" ""
   "$1" "    --docker-opts='<options>' Extra options to pass to Docker when invoking the runtime."
   "$1" ""

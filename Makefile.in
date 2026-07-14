@@ -41,6 +41,11 @@ endif
 SOURCE_DATE_EPOCH ?= $(shell date +%s)
 MFLAGS += BASE_SOURCE_DATE_EPOCH=$(SOURCE_DATE_EPOCH)
 unexport SOURCE_DATE_EPOCH
+# SpritzWine: BASE_SOURCE_DATE_EPOCH normally reaches the container-side rules through MFLAGS,
+# i.e. only when make re-enters itself in docker. A NATIVE tree (CONTAINER_ENGINE=none, see
+# below) never re-enters, so seed it here or the per-arch `expr $(BASE_SOURCE_DATE_EPOCH) - 10`
+# runs on an empty string. A command-line override from the docker re-entry still wins.
+BASE_SOURCE_DATE_EPOCH ?= $(SOURCE_DATE_EPOCH)
 
 DST_BASE := $(OBJ)/dist
 DST_DIR := $(DST_BASE)/files
@@ -66,6 +71,14 @@ endif
 
 $(DST_DIR):
 	mkdir -p $@
+
+# SpritzWine: a tree configured with `configure.sh --container-engine=none` is a NATIVE tree --
+# the build already runs inside the SDK image (CI's job container IS that image). There is no
+# container to re-enter, so the container-side rules below are the ones we want by default.
+# An explicit CONTAINER=... on the command line still wins.
+ifeq ($(CONTAINER_ENGINE),none)
+CONTAINER ?= 1
+endif
 
 ifeq ($(CONTAINER),1) # inside the container
 
