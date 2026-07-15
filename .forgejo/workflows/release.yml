@@ -18,7 +18,10 @@ name: release
 
 on:
   push:
-    tags: ["v*"]
+    # The release scheme IS the family scheme: prater-<base>-<version>. v* kept for legacy
+    # SemVer tags. Pre-release is by identifier (alpha/beta/rc), not by the version hyphen
+    # -- see the Publish step -- so prater-11.0-3 is a FINAL release.
+    tags: ["prater-*", "v*"]
 
 concurrency:
   group: prater-build
