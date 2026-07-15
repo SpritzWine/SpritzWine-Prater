@@ -41,8 +41,8 @@ echo "==> [1/4] submodules (spritzwine local-override + the lean component set)"
 # clean any half-registered FEX (arm-only; never built for x86_64) so git submodule ops don't choke
 git config --remove-section submodule.FEX 2>/dev/null || true
 rm -rf FEX .git/modules/FEX 2>/dev/null || true
-git -c protocol.file.allow=always submodule update --init spritzwine
-git -C spritzwine -c protocol.file.allow=always submodule update --init wine
+git -c protocol.file.allow=always submodule update --init --force spritzwine
+git -C spritzwine -c protocol.file.allow=always submodule update --init --force wine
 # Init every real submodule gitlink EXCEPT the heavy media/speech/arm stack our wine doesn't use.
 # (Dynamic, so we track Valve's actual paths instead of a brittle hand-list.)
 # ffmpeg is IN (winedmo links the vendored n4.3.3); gstreamer/speech stacks stay out.
