@@ -53,19 +53,22 @@ jobs:
         run: python3 -m py_compile proton steampipe_fixups.py default_pfx.py filelock.py
 
       - name: spritzwine pin sanity
-        # The gitlink must be a real commit AND an ancestor of SpritzWine's `rust` branch.
-        # A pin left behind by a rebase (the commit no longer reachable) builds fine from a
-        # warm tree and fails only on a cold clone -- i.e. for everyone but the author.
+        # The gitlink must be REACHABLE from a published ref, or a cold `git submodule update`
+        # dies -- it builds fine from a warm tree, i.e. for everyone but the author. A fresh
+        # clone fetches every commit reachable from a branch or tag, so a pin absent here was
+        # force-pushed/rebased away or never pushed.
+        #
+        # NOT required to be on `rust`: Prater pins the SHIPPING glass, which lives on a TAG
+        # (spritzwine-11.0-3, what .gitmodules tracks) off to the side of `rust` -- rust is the
+        # upstream endeavour. Requiring the pin on rust was the old single-glass assumption.
         run: |
           pin=$(git rev-parse "HEAD:spritzwine")
           echo "spritzwine pin: $pin"
           git clone -q --filter=tree:0 --no-checkout \
             https://codeberg.org/SpritzWine/SpritzWine.git /tmp/sw
           git -C /tmp/sw cat-file -e "$pin^{commit}" \
-            || { echo "pin $pin does not exist in SpritzWine" >&2; exit 1; }
-          git -C /tmp/sw merge-base --is-ancestor "$pin" origin/rust \
-            || { echo "pin $pin is not an ancestor of SpritzWine's rust branch (rebased away?)" >&2; exit 1; }
-          echo "pin is on rust: $(git -C /tmp/sw log -1 --format='%h %s' "$pin")"
+            || { echo "pin $pin is not reachable from any SpritzWine ref (force-pushed away, or never pushed?)" >&2; exit 1; }
+          echo "pin ok: $(git -C /tmp/sw log -1 --format='%h %s' "$pin")"
 
       - name: build image stamp
         # Catches SAME-COMMIT drift only: the Dockerfile or the vendored ntsync header was
