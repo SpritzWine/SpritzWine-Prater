@@ -60,7 +60,10 @@ jobs:
           git config --global url."https://codeberg.org/".insteadOf "ssh://git@codeberg.org/"
           mkdir -p "$SRC"
           [ -d "$SRC/.git" ] || git init -q "$SRC"
-          git -C "$SRC" fetch -q --tags "$FORGEJO_SERVER_URL/$FORGEJO_REPOSITORY" prater
+          # --force on --tags: a re-cut/force-moved release tag (prater-11.0-3, v*)
+          # would otherwise make `fetch --tags` reject the persistent tree's old tag
+          # (exit 1) and wedge the Sync under set -e.
+          git -C "$SRC" fetch -q --tags --force "$FORGEJO_SERVER_URL/$FORGEJO_REPOSITORY" prater
           git -C "$SRC" reset -q --hard FETCH_HEAD
 
       - name: Assert the build image matches this commit
