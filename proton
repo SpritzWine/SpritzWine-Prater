@@ -5,6 +5,7 @@
 import fcntl
 import array
 import fnmatch
+import filecmp
 import os
 import shutil
 import errno
@@ -209,6 +210,30 @@ def try_copy(src, dst, prefix=None, add_write_perm=True, copy_metadata=False, op
         else:
             raise
 
+#rsync-like directory sync, deletes files at dst not present in src
+def dir_sync(dst, src):
+    if not os.path.exists(dst):
+        os.makedirs(dst)
+
+    comp = filecmp.dircmp(src, dst)
+    for f in comp.left_only + comp.diff_files:
+        s = os.path.join(src, f)
+        d = os.path.join(dst, f)
+        if os.path.isdir(s):
+            shutil.copytree(s, d)
+        else:
+            shutil.copy2(s, d, follow_symlinks=False)
+
+    for f in comp.right_only:
+        d = os.path.join(dst, f)
+        if os.path.isdir(d):
+            shutil.rmtree(d)
+        else:
+            os.remove(d)
+
+    for dir in comp.common_dirs:
+        dir_sync(os.path.join(dst, dir), os.path.join(src, dir))
+
 # copy_file_range implementation for old Python versions
 __syscall__copy_file_range = None
 
@@ -279,6 +304,18 @@ def getmtimestr(*path_fragments):
     except IOError:
         return "0"
 
+def get_validated_steamapps_parent(orig_path):
+    try:
+        path = os.path.realpath(orig_path)
+        if os.path.isdir(path) and os.path.basename(path) == "steamapps":
+            parent = os.path.dirname(path)
+            if os.access(parent, os.W_OK) and os.stat(path).st_dev == os.stat(parent).st_dev:
+                return parent
+    except: pass
+
+    log("Error: unable to use parent for game drive, path " + orig_path)
+    return orig_path
+
 def try_get_game_library_dir():
     if "STEAM_COMPAT_INSTALL_PATH" not in g_session.env or \
             "STEAM_COMPAT_LIBRARY_PATHS" not in g_session.env:
@@ -288,7 +325,7 @@ def try_get_game_library_dir():
     library_paths = g_session.env["STEAM_COMPAT_LIBRARY_PATHS"].split(":")
     for path in library_paths:
         if path in g_session.env["STEAM_COMPAT_INSTALL_PATH"]:
-            return path
+            return get_validated_steamapps_parent(path)
 
     return None
 
@@ -525,6 +562,7 @@ def get_replace_reg_value(file, key, name, new_value=None):
 class Proton:
     def __init__(self, base_dir):
         self.base_dir = base_dir + "/"
+        self.contrib_dir = self.path("contrib/")
         self.dist_dir = self.path("files/")
         self.bin_dir = self.path("files/bin/")
         self.lib_dir = self.path("files/lib/")
@@ -610,6 +648,7 @@ class CompatData:
         self.tracked_files_file = self.path("tracked_files")
         self.prefix_lock = FileLock(self.path("pfx.lock"), timeout=-1)
         self.old_machine_guid = None
+        self.steam_in_pfx_dir = "drive_c/Program Files (x86)/Steam/"
 
     def path(self, d):
         return self.base_dir + d
@@ -988,7 +1027,7 @@ class CompatData:
                 os.symlink("/", self.prefix_dir + "/dosdevices/z:")
 
             # collect configuration info
-            steamdir = os.environ["STEAM_COMPAT_CLIENT_INSTALL_PATH"]
+            steam_linux_path = os.environ["STEAM_COMPAT_CLIENT_INSTALL_PATH"]
 
             use_wined3d = "wined3d" in g_session.compat_config
             use_dxvk_dxgi = not use_wined3d and \
@@ -1046,10 +1085,10 @@ class CompatData:
                 CURRENT_PREFIX_VERSION,
                 g_proton.fonts_dir,
                 g_proton.lib_dir,
-                steamdir,
-                getmtimestr(steamdir, 'legacycompat', 'steamclient.dll'),
-                getmtimestr(steamdir, 'legacycompat', 'steamclient64.dll'),
-                getmtimestr(steamdir, 'legacycompat', 'Steam.dll'),
+                steam_linux_path,
+                getmtimestr(steam_linux_path, 'legacycompat', 'steamclient.dll'),
+                getmtimestr(steam_linux_path, 'legacycompat', 'steamclient64.dll'),
+                getmtimestr(steam_linux_path, 'legacycompat', 'Steam.dll'),
                 g_proton.default_pfx_dir,
                 getmtimestr(g_proton.default_pfx_dir, 'system.reg'),
                 str(use_wined3d),
@@ -1081,17 +1120,16 @@ class CompatData:
 
             with open(self.tracked_files_file, "a") as tracked_files:
                 #copy steam files into place
-                steam_dir = "drive_c/Program Files (x86)/Steam/"
-                makedirs(self.prefix_dir + steam_dir)
+                makedirs(self.prefix_dir + self.steam_in_pfx_dir)
                 filestocopy = [("steamclient.dll", "steamclient.dll"),
                                ("steamclient64.dll", "steamclient64.dll"),
                                ("GameOverlayRenderer64.dll", "GameOverlayRenderer64.dll"),
                                ("SteamService.exe", "steam.exe"),
                                ("Steam.dll", "Steam.dll")]
                 for (src,tgt) in filestocopy:
-                    srcfile = steamdir + '/legacycompat/' + src
+                    srcfile = steam_linux_path + '/legacycompat/' + src
                     if os.path.isfile(srcfile):
-                        try_copy(srcfile, steam_dir + tgt, prefix=self.prefix_dir, track_file=tracked_files, link_debug=True)
+                        try_copy(srcfile, self.steam_in_pfx_dir + tgt, prefix=self.prefix_dir, track_file=tracked_files, link_debug=True)
 
                 filestocopy = [("steamclient64.dll", "steamclient64.dll"),
                                ("GameOverlayRenderer.dll", "GameOverlayRenderer.dll"),
@@ -1099,12 +1137,12 @@ class CompatData:
                 for (src,tgt) in filestocopy:
                     srcfile = g_proton.path(src)
                     if os.path.isfile(srcfile):
-                        try_copy(srcfile, steam_dir + tgt, prefix=self.prefix_dir, track_file=tracked_files, link_debug=True)
+                        try_copy(srcfile, self.steam_in_pfx_dir + tgt, prefix=self.prefix_dir, track_file=tracked_files, link_debug=True)
 
                 # CW Bug 19152. IL-2 Sturmovik: Cliffs of Dover Blitz Edition needs user's localconfig.vdf
                 if os.environ.get("SteamGameId", 0) == "754530":
-                    srcdir = os.path.join(steamdir, 'userdata')
-                    dstdir = os.path.join(self.prefix_dir, steam_dir, 'userdata')
+                    srcdir = os.path.join(steam_linux_path, 'userdata')
+                    dstdir = os.path.join(self.prefix_dir, self.steam_in_pfx_dir, 'userdata')
                     # figuring out the current user is hard, so copy the config for all users
                     for userid in os.listdir(srcdir):
                         srcvdf = os.path.join(srcdir, userid, 'config', 'localconfig.vdf')
@@ -1131,6 +1169,11 @@ class CompatData:
                 makedirs(self.prefix_dir + "/drive_c/openxr")
                 try_copy(g_proton.dist_dir + "share/openxr/wineopenxr64.json", "drive_c/openxr",
                         prefix=self.prefix_dir, track_file=tracked_files, link_debug=True, optional=True)
+
+                #copy contrib dlls
+                try_copy(g_proton.contrib_dir + "amdxcffx64.dll", "drive_c/windows/system32",
+                        prefix=self.prefix_dir, track_file=tracked_files, link_debug=True,
+                        optional=True) # redist versions may not have the contrib dir
 
                 if use_wined3d:
                     dxvkfiles = []
@@ -1228,7 +1271,20 @@ class CompatData:
             setup_openvr_paths()
 
             # add Steam ffmpeg libraries to path
-            prepend_to_env_str(g_session.env, ld_path_var, steamdir + "/ubuntu12_64/video/:" + steamdir + "/ubuntu12_32/video/:" + steamdir + "/steamrtarm64/video/", ":")
+            prepend_to_env_str(g_session.env, ld_path_var, steam_linux_path + "/ubuntu12_64/video/:" + steam_linux_path + "/ubuntu12_32/video/:" + steam_linux_path + "/steamrtarm64/video/", ":")
+
+    def sync_appcache(self):
+        sgi = os.environ.get('SteamGameId', '')
+        if sgi == '':
+            return
+        steam_linux_path = os.environ["STEAM_COMPAT_CLIENT_INSTALL_PATH"]
+        dst = self.prefix_dir + self.steam_in_pfx_dir + 'appcache'
+        try:
+            os.unlink(dst)
+        except: pass
+        try:
+            dir_sync(dst + "/librarycache/" + sgi, steam_linux_path + '/appcache/librarycache/' + sgi)
+        except: pass
 
 def comma_escaped(s):
     escaped = False
@@ -1351,6 +1407,7 @@ def default_compat_config():
                 "435150", #Divinity: Original Sin 2 - Definitive Edition
                 "2176900", #Fablecraft
                 "2853730", #Skull and Bones
+                "1761380", #Otherworld Legends (just to disable nvcuda.dll)
                 ]:
             ret.add("disablenvapi")
 
@@ -1367,6 +1424,8 @@ def default_compat_config():
                 "2067160", #Simulakros
                 "2621010", #Simulakros Demo
                 "368500", #Assassin's Creed Syndicate
+                "1524630", #KeepUp Survival
+                "1233570",
                 ]:
             try:
                 with open('/proc/modules') as f:
@@ -1398,7 +1457,9 @@ def default_compat_config():
                 "287240", # Eterium Demo
                 "280200", # Eterium
                 "312530", # Duck Game
+                "448230", # AsteroidsHD
                 "1072860", # Real Scary
+                "512490", # Zombie Estate 2
                 ]:
             ret.add("fnad3d11")
 
@@ -1411,7 +1472,6 @@ def default_compat_config():
         if appid in [
                 "247660", #Deadly Premonition: The Director's Cut
                 "1026680", #FINAL FANTASY VIII - REMASTERED
-                "3280350", #DEATH STRANDING 2: ON THE BEACH
                 "3513350", #Wuthering Waves
                 "3837340", #FINAL FANTASY VII
                 "337000", #Deus Ex: Mankind Divided
@@ -1427,25 +1487,34 @@ def default_compat_config():
     return ret
 
 default_cpu_limit = {
-    "19900"     :  16,  # Far Cry 2
-    "298110"    :  16,  # Far Cry 4
-    "20920"     :  16,  # The Witcher 2: Assassins of Kings Enchanced Edition
-    "35130"     :  16,  # Lara Croft and the Guardian of Light
-    "55150"     :  16,  # Warhammer 40,000: Space Marine
-    "204450"    :  16,  # Call of Juarez: Gunslinger
-    "15620"     :  8,   # Warhammer 40,000: Dawn of War II
-    "20570"     :  8,   # Warhammer 40,000: Dawn of War II - Chaos Rising
-    "56400"     :  8,   # Warhammer 40,000: Dawn of War II - Retribution
-    "618970"    :  4,   # Outcast - Second Contact
-    "10150"     :  8,   # Prototype
-    "2229830"   :  1,   # Command & Conquer and The Covert Operations
-    "259170"    :  8,   # Alone in the Dark (2008)
-    "11440"     :  4,   # DiRT
-    "316260"    :  16,  # Disney Universe
-    "286810"    :  30,  # Hard Truck Apocalypse: Rise of Clans / Ex Machina: Meridian 113
-    "70000"     :  28,  # Dino D-Day
-    "115320"    :  8,   # Prototype 2
-    "65540"     :  16,  # Gothic 1 Classic
+    "19900"     :  "16",  # Far Cry 2
+    "298110"    :  "16",  # Far Cry 4
+    "20920"     :  "16",  # The Witcher 2: Assassins of Kings Enchanced Edition
+    "35130"     :  "16",  # Lara Croft and the Guardian of Light
+    "55150"     :  "16",  # Warhammer 40,000: Space Marine
+    "204450"    :  "16",  # Call of Juarez: Gunslinger
+    "15620"     :  "8",   # Warhammer 40,000: Dawn of War II
+    "20570"     :  "8",   # Warhammer 40,000: Dawn of War II - Chaos Rising
+    "56400"     :  "8",   # Warhammer 40,000: Dawn of War II - Retribution
+    "618970"    :  "4",   # Outcast - Second Contact
+    "10150"     :  "8",   # Prototype
+    "2229830"   :  "1",   # Command & Conquer and The Covert Operations
+    "259170"    :  "8",   # Alone in the Dark (2008)
+    "11440"     :  "4",   # DiRT
+    "316260"    :  "16",  # Disney Universe
+    "286810"    :  "30",  # Hard Truck Apocalypse: Rise of Clans / Ex Machina: Meridian 113
+    "70000"     :  "28",  # Dino D-Day
+    "115320"    :  "8",   # Prototype 2
+    "65540"     :  "16",  # Gothic 1 Classic
+    "1038250"   :  "P",   # DIRT 5
+}
+
+fex_application_profiles = {
+    "292030" : { # The Witcher 3: Wild Hunt
+        "setup*": {
+            "X87ReducedPrecision": "0"
+        }
+    }
 }
 
 class Session:
@@ -1498,7 +1567,7 @@ class Session:
         if "PROTON_CPU_TOPOLOGY" in self.env:
             self.env["WINE_CPU_TOPOLOGY"] = self.env["PROTON_CPU_TOPOLOGY"]
         elif appid in default_cpu_limit:
-            self.env["WINE_CPU_TOPOLOGY"] = str(default_cpu_limit[appid])
+            self.env["WINE_CPU_TOPOLOGY"] = default_cpu_limit[appid]
 
         if "WINE_HIDE_AMD_GPU" not in self.env and appid in [
                     "1282690",
@@ -1507,6 +1576,7 @@ class Session:
 
         if "WINE_DISABLE_GAMESCOPE_MAX_SIZE_HACK" not in self.env and appid in [
                     "3754990",
+                    "3495730"
                 ]:
             self.env["WINE_DISABLE_GAMESCOPE_MAX_SIZE_HACK"] = "1"
 
@@ -1666,6 +1736,12 @@ class Session:
 
         if "PROTON_LOG" in self.env:
             app_config["Config"]["SilentLog"] = "0" if self.log_enabled_for("fex", True) else "1"
+
+        if "SteamGameId" in os.environ and os.environ["SteamGameId"] in fex_application_profiles:
+            try:
+                app_config["AppOverrides"] = fex_application_profiles[os.environ["SteamGameId"]]
+            except (KeyError, ValueError):
+                pass
 
         return app_config
 
@@ -1842,6 +1918,8 @@ class Session:
                     "814380", #Sekiro: Shadows Die Twice
                     "374320", #DARK SOULS III
                     "357190", #Ultimate Marvel vs Capcom 3
+                    "730830", #Escape from Monkey Island
+                    "229480", #Dungeons & Dragons: Chronicles of Mystara
                     ]:
                 self.env["PROTON_LIMIT_RESOLUTIONS"] = "32"
 
@@ -1919,7 +1997,6 @@ class Session:
 
         if (os.environ.get("SteamGameId", 0) == "1183470"): # Imperiums: Greek Wars
             self.env.setdefault("WINE_MONO_HIDETYPES", "1")
-        self.env.setdefault("WINE_MONO_HIDETYPES", "0")
 
         # NVIDIA software may check for the "DriverStore" by querying the
         # NGXCore\NGXPath registry key via `D3DDDI_QUERYREGISTRY_SERVICEKEY` for
@@ -1988,6 +2065,7 @@ class Session:
 
         if update_prefix_files:
             g_compatdata.setup_prefix()
+        g_compatdata.sync_appcache()
 
         if "nod3d11" in self.compat_config:
             self.dlloverrides["d3d11"] = ""
