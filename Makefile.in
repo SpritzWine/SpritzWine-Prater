@@ -102,15 +102,15 @@ unix_ARCHS = $(subst -unix,,$(filter %-unix,$(ARCHS)))
 windows_ARCHS = $(subst -windows,,$(filter %-windows,$(ARCHS)))
 
 # SpritzWine: components excluded from the dist for a lean build -- AV1 (gst_plugins_rs/dav1d),
-# graphene, libsoup and the speech/TTS stack (openfst/kaldi/vosk/piper). The skip is applied at the
+# libsoup and the speech/TTS stack (openfst/kaldi/vosk/piper). The skip is applied at the
 # all/all-dist auto-registration in make/rules-common.mk; default_pfx is trimmed to match.
-# NOT skipped: the gstreamer decode chain (gst_orc gstreamer gst_base gst_good gst_bad gst_ugly
-# gst_libav).
+# NOT skipped: the gstreamer decode chain (gst_orc gstreamer graphene gst_base gst_good gst_bad
+# gst_ugly gst_libav).
 # The Media Foundation decoder transforms (H.264, AAC, WMV, ...) exist only in winegstreamer;
 # winedmo is demux-only, and without them engines deref a NULL transform at the first video.
 # Also in: ffmpeg (winedmo and gst_libav both link it) and the SteamVR components
 # vrclient/wineopenxr/openxr (the Proton wine APIs they need are native to the Valve base).
-SPRITZWINE_SKIP = gst_plugins_rs dav1d graphene libsoup openfst kaldi vosk piper
+SPRITZWINE_SKIP = gst_plugins_rs dav1d libsoup openfst kaldi vosk piper
 
 i386_SOURCE_DATE_EPOCH := $(BASE_SOURCE_DATE_EPOCH)
 x86_64_SOURCE_DATE_EPOCH := $(shell expr $(BASE_SOURCE_DATE_EPOCH) - 10)
@@ -260,12 +260,18 @@ GST_BASE_MESON_ARGS := \
 	-Dvideoconvertscale=enabled \
 	-Dvorbis=enabled \
 	-Dorc=enabled \
+	-Dx11=enabled \
+	-Dgl=enabled \
+	-Dgl-graphene=enabled \
+	-Dgl_platform=glx,egl \
 	--wrap-mode nodownload \
 
-# SpritzWine: no x11/gl/gl-graphene -- winegstreamer links only the video/audio/tag libs, and
-# dropping GL drops the graphene dependency.
+# SpritzWine: GL stays at Valve's setting. Wine's configure requires gstreamer-gl-1.0 and drops
+# winegstreamer without it. x11 and graphene are runtime needs, not just configure ones:
+# unixlib.c forces GST_GL_WINDOW=x11, and the WMReader path in 32-bit processes hard-requires
+# glvideoflip, which is only built with graphene.
 GST_BASE_LDFLAGS = -lm
-GST_BASE_DEPENDS = gst_orc gstreamer
+GST_BASE_DEPENDS = gst_orc graphene gstreamer
 GST_BASE_HOST_DEPENDS = gst_orc
 
 $(eval $(call rules-source,gst_base,$(SRCDIR)/gstreamer/subprojects/gst-plugins-base))
@@ -672,8 +678,12 @@ WINE_SOURCE_ARGS = \
 
 # SpritzWine: upstream Wine 11.11 (not Proton's patched wine). Drop --enable-werror -- our
 # Rust-integrated clang PE build emits warnings Proton's wine doesn't.
+# --with-gstreamer/--with-ffmpeg: a failed check is a configure error, not a notice that
+# silently drops winegstreamer or winedmo's FFmpeg use.
 WINE_AUTOCONF_ARGS = \
   --with-mingw=$(MINGW_TYPE) \
+  --with-gstreamer \
+  --with-ffmpeg \
   --disable-tests
 
 WINE_x86_64_AUTOCONF_ARGS = \
@@ -686,8 +696,7 @@ WINE_aarch64_AUTOCONF_ARGS = \
 # SpritzWine: drop the external vkd3d -- its VKD3D_PE_LIBS use GNU-ld '-l:libvkd3d-1.dll' syntax that
 # lld-link (our clang/lld PE side) cannot open. Wine builds wined3d against its OWN bundled libs/vkd3d
 # instead; d3d12 for games comes from the vkd3d-proton DLL override. The speech stack stays dropped.
-# gst_orc/gstreamer/gst_base put gstreamer-1.0 on wine's pkg-config path -- without them configure
-# silently skips winegstreamer. ffmpeg (n4.3.3) is what winedmo's libavcodec use compiles against.
+# gst_orc/gstreamer/gst_base put gstreamer-1.0 and gstreamer-gl-1.0 on wine's pkg-config path. ffmpeg (n4.3.3) is what winedmo's libavcodec use compiles against.
 WINE_DEPENDS = gst_orc gstreamer gst_base ffmpeg
 WINE_i386_DEPENDS =
 WINE_x86_64_DEPENDS =
