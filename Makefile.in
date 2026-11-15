@@ -101,13 +101,16 @@ endif
 unix_ARCHS = $(subst -unix,,$(filter %-unix,$(ARCHS)))
 windows_ARCHS = $(subst -windows,,$(filter %-windows,$(ARCHS)))
 
-# SpritzWine: components excluded from the dist for a lean build -- the gstreamer media and
-# speech/TTS (openfst/kaldi/vosk/piper) stacks stay out. The skip is applied at the all/all-dist
-# auto-registration in make/rules-common.mk; default_pfx is trimmed to match.
-# Re-enabled on the spritzvalve (proton_11.0) wine base: ffmpeg (winedmo's vendored libavcodec
-# compiles against it) and the SteamVR components vrclient/wineopenxr/openxr (the Proton wine
-# APIs they need are native to the Valve base).
-SPRITZWINE_SKIP = gst_orc gstreamer gst_base gst_good gst_bad gst_libav gst_plugins_rs dav1d graphene libsoup openfst kaldi vosk piper
+# SpritzWine: components excluded from the dist for a lean build -- AV1 (gst_plugins_rs/dav1d),
+# graphene, libsoup and the speech/TTS stack (openfst/kaldi/vosk/piper). The skip is applied at the
+# all/all-dist auto-registration in make/rules-common.mk; default_pfx is trimmed to match.
+# NOT skipped: the gstreamer decode chain (gst_orc gstreamer gst_base gst_good gst_bad gst_ugly
+# gst_libav).
+# The Media Foundation decoder transforms (H.264, AAC, WMV, ...) exist only in winegstreamer;
+# winedmo is demux-only, and without them engines deref a NULL transform at the first video.
+# Also in: ffmpeg (winedmo and gst_libav both link it) and the SteamVR components
+# vrclient/wineopenxr/openxr (the Proton wine APIs they need are native to the Valve base).
+SPRITZWINE_SKIP = gst_plugins_rs dav1d graphene libsoup openfst kaldi vosk piper
 
 i386_SOURCE_DATE_EPOCH := $(BASE_SOURCE_DATE_EPOCH)
 x86_64_SOURCE_DATE_EPOCH := $(shell expr $(BASE_SOURCE_DATE_EPOCH) - 10)
@@ -257,14 +260,12 @@ GST_BASE_MESON_ARGS := \
 	-Dvideoconvertscale=enabled \
 	-Dvorbis=enabled \
 	-Dorc=enabled \
-	-Dx11=enabled \
-	-Dgl=enabled \
-	-Dgl-graphene=enabled \
-	-Dgl_platform=glx,egl \
 	--wrap-mode nodownload \
 
+# SpritzWine: no x11/gl/gl-graphene -- winegstreamer links only the video/audio/tag libs, and
+# dropping GL drops the graphene dependency.
 GST_BASE_LDFLAGS = -lm
-GST_BASE_DEPENDS = gst_orc graphene gstreamer
+GST_BASE_DEPENDS = gst_orc gstreamer
 GST_BASE_HOST_DEPENDS = gst_orc
 
 $(eval $(call rules-source,gst_base,$(SRCDIR)/gstreamer/subprojects/gst-plugins-base))
@@ -277,28 +278,23 @@ $(eval $(call rules-meson,gst_base,aarch64,unix))
 ## gst-plugins-good
 ##
 
+# SpritzWine: trimmed to what winegstreamer's media source needs. With winegstreamer present,
+# mfsrcsnk hands sources to the GStreamer byte stream handler by default, whose decodebin needs
+# the container demuxers (gst_libav registers none of mov/avi/matroska/wav) and hard-requires
+# deinterlace + videoflip (videofilter). No soup (libsoup), vpx or mpg123: ffmpeg decodes those.
 GST_GOOD_MESON_ARGS := \
-	-Dapetag=enabled \
 	-Dauto_features=disabled \
 	-Daudioparsers=enabled \
-	-Dautodetect=enabled \
 	-Davi=enabled \
-	-Ddebugutils=enabled \
 	-Ddeinterlace=enabled \
-	-Dicydemux=enabled \
 	-Disomp4=enabled \
 	-Dmatroska=enabled \
-	-Dmpg123=enabled \
-	-Dvideobox=enabled \
 	-Dvideofilter=enabled \
-	-Dvpx=enabled \
 	-Dwavparse=enabled \
 	-Did3demux=enabled \
-	-Dmpg123=enabled \
-	-Dsoup=enabled \
 	-Dorc=enabled
 
-GST_GOOD_DEPENDS = gst_orc gstreamer gst_base libsoup
+GST_GOOD_DEPENDS = gst_orc gstreamer gst_base
 GST_GOOD_HOST_DEPENDS = gst_orc
 
 $(eval $(call rules-source,gst_good,$(SRCDIR)/gstreamer/subprojects/gst-plugins-good/))
@@ -310,11 +306,11 @@ $(eval $(call rules-meson,gst_good,aarch64,unix))
 ## gst-plugins-bad
 ##
 
+# SpritzWine: h264parse only. MF feeds byte-stream H.264 that is not AU-aligned, which
+# avdec_h264 cannot take directly; hls/mpegtsdemux are not needed for local playback.
 GST_BAD_MESON_ARGS := \
 	-Dauto_features=disabled \
-	-Dvideoparsers=enabled \
-	-Dhls=enabled \
-	-Dmpegtsdemux=enabled
+	-Dvideoparsers=enabled
 
 GST_BAD_DEPENDS = gst_orc gstreamer gst_base
 
@@ -322,6 +318,23 @@ $(eval $(call rules-source,gst_bad,$(SRCDIR)/gstreamer/subprojects/gst-plugins-b
 $(eval $(call rules-meson,gst_bad,i386,unix))
 $(eval $(call rules-meson,gst_bad,x86_64,unix))
 $(eval $(call rules-meson,gst_bad,aarch64,unix))
+
+##
+## gst-plugins-ugly
+##
+
+# SpritzWine: asfdemux only -- the one ASF/WMV container demuxer GStreamer has (gst_libav
+# registers no demuxers here). LGPL like the rest; gpl stays at its disabled default.
+GST_UGLY_MESON_ARGS := \
+	-Dauto_features=disabled \
+	-Dasfdemux=enabled
+
+GST_UGLY_DEPENDS = gst_orc gstreamer gst_base
+
+$(eval $(call rules-source,gst_ugly,$(SRCDIR)/gstreamer/subprojects/gst-plugins-ugly/))
+$(eval $(call rules-meson,gst_ugly,i386,unix))
+$(eval $(call rules-meson,gst_ugly,x86_64,unix))
+$(eval $(call rules-meson,gst_ugly,aarch64,unix))
 
 ##
 ## FFmpeg
@@ -363,8 +376,9 @@ $(eval $(call rules-configure,ffmpeg,i386,unix))
 $(eval $(call rules-configure,ffmpeg,x86_64,unix))
 $(eval $(call rules-configure,ffmpeg,aarch64,unix))
 
-# SpritzWine: ffmpeg used to be a gst-libav-only build input with a no-op dist ("we don't
-# ship it"). winedmo.so links it at runtime now, so the default dist rule ships its libs.
+# SpritzWine: upstream treats ffmpeg as a gst-libav-only build input with a no-op dist ("we
+# don't ship it"). Here winedmo.so and libgstlibav.so both link it at runtime, so the default
+# dist rule ships its libs.
 
 ##
 ## gst-libav
@@ -669,10 +683,10 @@ WINE_aarch64_AUTOCONF_ARGS = \
 
 # SpritzWine: drop the external vkd3d -- its VKD3D_PE_LIBS use GNU-ld '-l:libvkd3d-1.dll' syntax that
 # lld-link (our clang/lld PE side) cannot open. Wine builds wined3d against its OWN bundled libs/vkd3d
-# instead; d3d12 for games comes from the vkd3d-proton DLL override. The gstreamer/speech stacks stay
-# dropped; ffmpeg is BACK for the spritzvalve base -- winedmo's vendored libavcodec compiles against
-# the vendored ffmpeg (n4.3.3) via the dependency pkg-config env, exactly Valve's arrangement.
-WINE_DEPENDS = ffmpeg
+# instead; d3d12 for games comes from the vkd3d-proton DLL override. The speech stack stays dropped.
+# gst_orc/gstreamer/gst_base put gstreamer-1.0 on wine's pkg-config path -- without them configure
+# silently skips winegstreamer. ffmpeg (n4.3.3) is what winedmo's libavcodec use compiles against.
+WINE_DEPENDS = gst_orc gstreamer gst_base ffmpeg
 WINE_i386_DEPENDS =
 WINE_x86_64_DEPENDS =
 WINE_aarch64_DEPENDS =
@@ -1449,12 +1463,12 @@ endif
 ## default_pfx
 ##
 
-# SpritzWine: dropped the gstreamer media backends (gst_good/gst_bad/gst_libav/gst_plugins_rs) --
-# see SPRITZWINE_SKIP; winedmo (ffmpeg-backed) covers WMF media playback instead.
+# SpritzWine: gst_good/gst_bad/gst_ugly/gst_libav are the plugins winegstreamer loads at runtime
+# (demux, h264parse, asfdemux, libav decoders); only gst_plugins_rs (AV1) stays dropped -- see SPRITZWINE_SKIP.
 # SteamVR components (vrclient/wineopenxr) are BACK: the Proton wine APIs they need
 # (ProcessWineUnixPid, VkCreateInfoWineDeviceCallback, __wine_set_unix_env) are native
 # to the spritzvalve proton_11.0 wine base.
-default_pfx: wine lsteamclient steamexe vrclient wineopenxr $(WINEOPENXR64_JSON) dxvk dxvk-nvapi vkd3d-proton
+default_pfx: wine gst_good gst_bad gst_ugly gst_libav lsteamclient steamexe vrclient wineopenxr $(WINEOPENXR64_JSON) dxvk dxvk-nvapi vkd3d-proton
 	find $(DST_LIBDIR)/wine -type f -execdir chmod a-w '{}' '+'
 	rm -rf $(abspath $(DIST_PREFIX))
 	rm -rf $(abspath $(DIST_PREFIX_ARM64))
@@ -1507,7 +1521,7 @@ DIST_OFL_LICENSE := $(DST_BASE)/LICENSE.OFL
 $(DIST_OFL_LICENSE): $(OFL_LICENSE)
 	cp -a $< $@
 
-# dav1d is not built here (see SPRITZWINE_SKIP: winedmo/ffmpeg covers media playback), so the
+# dav1d is not built here (see SPRITZWINE_SKIP), so the
 # submodule is never checked out -- and its AV1 patent grant has nothing to cover, because no
 # AV1 decoder ships. Upstream Proton dists the grant unconditionally, which on a tree without
 # dav1d fails the whole redist with:
@@ -1541,6 +1555,10 @@ all-dist: $(DIST_LICENSE) $(DIST_OFL_LICENSE) $(DIST_AV1_PATENTS)
 $(eval $(call rules-source,protonfixes,$(SRCDIR)/protonfixes))
 $(eval $(call rules-common,protonfixes,x86_64,unix))
 
+# deb.debian.org drops a source revision once it is superseded (unzip 6.0-29 is gone, a cold
+# build 404s); the snapshot archive keeps the pinned orig + debian tarballs for good.
+PROTONFIXES_MAKE_ARGS := UNZIP_BASE_URL=https://snapshot.debian.org/archive/debian/20250311T215724Z/pool/main/u/unzip
+
 $(OBJ)/.protonfixes-x86_64-build:
 	cd $(PROTONFIXES_SRC) && \
 	env $(PROTONFIXES_x86_64_ENV) BUILD=$(PROTONFIXES_x86_64_OBJ) TARGET_ARCH=$(TARGET_ARCH) make $(PROTONFIXES_MAKE_ARGS)
@@ -1554,10 +1572,6 @@ $(OBJ)/.protonfixes-x86_64-dist:
 	mkdir -p $(PROTONFIXES_TARGET)
 	rsync --delete -arx $(PROTONFIXES_x86_64_DST)/ $(PROTONFIXES_TARGET)
 	touch $@
-
-# deb.debian.org drops a source revision once it is superseded (unzip 6.0-29 is gone, a cold
-# build 404s); the snapshot archive keeps the pinned orig + debian tarballs for good.
-PROTONFIXES_MAKE_ARGS := UNZIP_BASE_URL=https://snapshot.debian.org/archive/debian/20250311T215724Z/pool/main/u/unzip
 
 
 ##
@@ -1646,6 +1660,15 @@ endif
 export CARGO_HOME := $(if $(CARGO_HOME),$(CARGO_HOME),$(HOME)/.cargo)
 override DOCKER_OPTS := -v $(CARGO_HOME):$(CARGO_HOME)$(CONTAINER_MOUNT_OPTS) -e CARGO_HOME=$(CARGO_HOME) $(DOCKER_OPTS)
 
+# In a linked git worktree the git dir sits in the main checkout, outside SRC; unmounted, every
+# in-container `git describe` comes back empty (vkd3d-proton then fails on `0x;` as its build id).
+GIT_COMMON_DIR := $(shell git -C $(SRC) rev-parse --path-format=absolute --git-common-dir 2>/dev/null)
+ifneq ($(GIT_COMMON_DIR),)
+ifeq ($(filter $(SRC)/%,$(GIT_COMMON_DIR)),)
+	override DOCKER_OPTS := -v $(GIT_COMMON_DIR):$(GIT_COMMON_DIR):ro $(DOCKER_OPTS)
+endif
+endif
+
 ifneq ($(ROOTLESS_CONTAINER),1)
 	override DOCKER_OPTS := -e HOME -e USER -e USERID=$(shell id -u) -u $(shell id -u):$(shell id -g) $(DOCKER_OPTS)
 endif
@@ -1660,15 +1683,6 @@ DOCKER_BASE = $(CONTAINER_ENGINE) run --rm -v $(SRC):$(SRC)$(CONTAINER_MOUNT_OPT
 
 .PHONY: dist deploy redist symstore-tarball
 .DEFAULT dist deploy redist symstore-tarball:
-# In a linked git worktree the git dir sits in the main checkout, outside SRC; unmounted, every
-# in-container `git describe` comes back empty (vkd3d-proton then fails on `0x;` as its build id).
-GIT_COMMON_DIR := $(shell git -C $(SRC) rev-parse --path-format=absolute --git-common-dir 2>/dev/null)
-ifneq ($(GIT_COMMON_DIR),)
-ifeq ($(filter $(SRC)/%,$(GIT_COMMON_DIR)),)
-	override DOCKER_OPTS := -v $(GIT_COMMON_DIR):$(GIT_COMMON_DIR):ro $(DOCKER_OPTS)
-endif
-endif
-
 	if [ "$(ENABLE_CCACHE)" -eq "1" ]; then mkdir -p $(CCACHE_DIR); fi
 	mkdir -p $(CARGO_HOME)
 	$(DOCKER_BASE) $(MAKE) -j$(J) $(filter -j%,$(MAKEFLAGS)) -f $(firstword $(MAKEFILE_LIST)) $(MFLAGS) $(MAKEOVERRIDES) CONTAINER=1 $@
