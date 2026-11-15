@@ -6,7 +6,8 @@ Known issues in the SpritzWine-Prater dist
 
 **Status: fix in tree, not yet built or runtime-tested.** `SPRITZWINE_SKIP`
 no longer excludes the GStreamer decode chain: `gst_orc`, `gstreamer`,
-`gst_base` (no GL, so no graphene), `gst_libav` on the vendored FFmpeg
+`gst_base` (with GL and graphene, which wine's configure and the 32-bit
+WMReader path need), `gst_libav` on the vendored FFmpeg
 n4.3.3, plus trimmed `gst_good` (container demuxers, deinterlace, videoflip),
 `gst_bad` (h264parse only) and `gst_ugly` (asfdemux only, LGPL, no GPL
 options). Wine depends on them again, so `winegstreamer` is built and shipped. This is the second option below; the

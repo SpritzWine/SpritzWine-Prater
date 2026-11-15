@@ -87,8 +87,8 @@ four things:
 1. **Submodules.** Inits `spritzwine`, then `spritzwine/wine`, then every *other* Proton
    component gitlink except a skip-list of the heavy AV1/speech/ARM stacks we don't build
    (`dav1d`, `kaldi`, `vosk-api`, `piper`, `FEX`, ...). The list is computed from
-   `.gitmodules` rather than hand-maintained. `ffmpeg`, `gstreamer` and `gst-orc` stay in:
-   winedmo demuxes, winegstreamer supplies the Media Foundation decoders.
+   `.gitmodules` rather than hand-maintained. `ffmpeg`, `gstreamer`, `gst-orc` and `graphene`
+   stay in: winedmo demuxes, winegstreamer supplies the Media Foundation decoders.
 2. **Rust crates.** Builds the Unix cdylibs and the i686/x86_64 `*-pc-windows-gnullvm` PE
    staticlibs *before* `make`, because a crate whose `.a` isn't on disk yet will race the
    parallel DLL link and fail with `undefined symbol: rs_*`.
