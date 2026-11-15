@@ -1543,9 +1543,9 @@ $(eval $(call rules-common,protonfixes,x86_64,unix))
 
 $(OBJ)/.protonfixes-x86_64-build:
 	cd $(PROTONFIXES_SRC) && \
-	env $(PROTONFIXES_x86_64_ENV) BUILD=$(PROTONFIXES_x86_64_OBJ) TARGET_ARCH=$(TARGET_ARCH) make
+	env $(PROTONFIXES_x86_64_ENV) BUILD=$(PROTONFIXES_x86_64_OBJ) TARGET_ARCH=$(TARGET_ARCH) make $(PROTONFIXES_MAKE_ARGS)
 	cd $(PROTONFIXES_SRC) && \
-	env $(PROTONFIXES_x86_64_ENV) BUILD=$(PROTONFIXES_x86_64_OBJ) DIST=$(PROTONFIXES_x86_64_DST) TARGET_ARCH=$(TARGET_ARCH) make install
+	env $(PROTONFIXES_x86_64_ENV) BUILD=$(PROTONFIXES_x86_64_OBJ) DIST=$(PROTONFIXES_x86_64_DST) TARGET_ARCH=$(TARGET_ARCH) make install $(PROTONFIXES_MAKE_ARGS)
 	touch $@
 
 PROTONFIXES_TARGET := $(addprefix $(DST_BASE)/,protonfixes)
@@ -1554,6 +1554,10 @@ $(OBJ)/.protonfixes-x86_64-dist:
 	mkdir -p $(PROTONFIXES_TARGET)
 	rsync --delete -arx $(PROTONFIXES_x86_64_DST)/ $(PROTONFIXES_TARGET)
 	touch $@
+
+# deb.debian.org drops a source revision once it is superseded (unzip 6.0-29 is gone, a cold
+# build 404s); the snapshot archive keeps the pinned orig + debian tarballs for good.
+PROTONFIXES_MAKE_ARGS := UNZIP_BASE_URL=https://snapshot.debian.org/archive/debian/20250311T215724Z/pool/main/u/unzip
 
 
 ##
@@ -1656,6 +1660,15 @@ DOCKER_BASE = $(CONTAINER_ENGINE) run --rm -v $(SRC):$(SRC)$(CONTAINER_MOUNT_OPT
 
 .PHONY: dist deploy redist symstore-tarball
 .DEFAULT dist deploy redist symstore-tarball:
+# In a linked git worktree the git dir sits in the main checkout, outside SRC; unmounted, every
+# in-container `git describe` comes back empty (vkd3d-proton then fails on `0x;` as its build id).
+GIT_COMMON_DIR := $(shell git -C $(SRC) rev-parse --path-format=absolute --git-common-dir 2>/dev/null)
+ifneq ($(GIT_COMMON_DIR),)
+ifeq ($(filter $(SRC)/%,$(GIT_COMMON_DIR)),)
+	override DOCKER_OPTS := -v $(GIT_COMMON_DIR):$(GIT_COMMON_DIR):ro $(DOCKER_OPTS)
+endif
+endif
+
 	if [ "$(ENABLE_CCACHE)" -eq "1" ]; then mkdir -p $(CCACHE_DIR); fi
 	mkdir -p $(CARGO_HOME)
 	$(DOCKER_BASE) $(MAKE) -j$(J) $(filter -j%,$(MAKEFLAGS)) -f $(firstword $(MAKEFILE_LIST)) $(MFLAGS) $(MAKEOVERRIDES) CONTAINER=1 $@

@@ -84,8 +84,18 @@ RUST_STEP='
 if [ "$NATIVE" = "1" ]; then
   ( cd "$RUST_DIR" && bash -c "$RUST_STEP" )
 else
+  # Same identity and cargo home as make's container (Makefile.in, outside-the-container
+  # branch): a root-owned target/ here locks the host-uid cargo of step 4 out of its build lock.
+  CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}"
+  mkdir -p "$CARGO_HOME"
+  RUST_ID=(-e HOME -e USER -e "USERID=$(id -u)" -u "$(id -u):$(id -g)")
+  # A rootless engine already maps us to root; -u would then pick a foreign uid (cf. configure.sh).
   # shellcheck disable=SC2086  # DOCKER_OPTS is a flag list
-  docker run --rm $DOCKER_OPTS -v "$ROOT":"$ROOT" -w "$RUST_DIR" "$IMAGE" bash -c "$RUST_STEP"
+  [ "$(docker run --rm $DOCKER_OPTS -v "$ROOT":"$ROOT" "$IMAGE" stat -c %u "$ROOT")" = 0 ] && RUST_ID=()
+  # shellcheck disable=SC2086
+  docker run --rm $DOCKER_OPTS "${RUST_ID[@]}" -e CCACHE_DISABLE=1 \
+    -v "$CARGO_HOME":"$CARGO_HOME" -e CARGO_HOME="$CARGO_HOME" \
+    -v "$ROOT":"$ROOT" -w "$RUST_DIR" "$IMAGE" bash -c "$RUST_STEP"
 fi
 
 echo "==> [3/4] configure (out-of-tree build/, Proton SDK = our rust image, clang PE)"
