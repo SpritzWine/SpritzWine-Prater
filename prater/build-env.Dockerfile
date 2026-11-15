@@ -14,8 +14,9 @@ FROM registry.gitlab.steamos.cloud/proton/steamrt4/sdk/x86_64:4.0.20260331.22080
 ENV DEBIAN_FRONTEND=noninteractive
 
 # lld for the PE-side link (clang -fuse-ld=lld / lld-link). The SDK has clang + llvm-dlltool already.
+# hwdata: dxvk's libdisplay-info compiles its EDID manufacturer table from pnp.ids at build time.
 RUN apt-get update \
- && apt-get install -y --no-install-recommends lld \
+ && apt-get install -y --no-install-recommends lld hwdata \
  && rm -rf /var/lib/apt/lists/*
 
 # Modern Rust (overrides the SDK's system 1.68) + the gnullvm PE targets the real-PE staticlib needs.
