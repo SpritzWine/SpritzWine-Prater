@@ -1,0 +1,84 @@
+# GStreamer elements winegstreamer (spritzwine/wine/dlls/winegstreamer) can request, checked
+# against the dist by smoke.sh via gstcheck.py. A missing one compiles and boots fine and only
+# shows up as a broken video in some title, so the list is the gate: when winegstreamer gains a
+# create_element()/find_element() call or a media type, add it here and enable its plugin in
+# Makefile.in.
+#
+#   name    ELEMENT  create_element(): must exist by that name.
+#   decoder CAPS     find_element(DECODER): rank >= marginal, sink pad takes CAPS.
+#   parser  CAPS     find_element(PARSER), same rule.
+#   autoplug CAPS    decodebin: any demuxer/parser/decoder, rank >= marginal, taking CAPS.
+#   muxer   CAPS     wg_muxer.c: muxer or formatter of any rank producing CAPS.
+#
+# Trailing comment: plugin (project), then where winegstreamer asks for it.
+#
+# Deliberately not shipped, so not listed: an AV1 decoder (dav1d and gst-plugins-rs are
+# skipped), an H.264 encoder for video_encoder.c (x264 is GPL), souphttpsrc/hlsdemux for
+# uridecodebin's http(s)/rtsp path (network plugins), icydemux (http only).
+
+name decodebin        # playback (base), wg_parser.c
+name uridecodebin     # playback (base), wg_parser.c
+name videoconvert     # videoconvertscale (base), wg_parser.c wg_transform.c
+name audioconvert     # audioconvert (base), wg_parser.c wg_transform.c
+name audioresample    # audioresample (base), wg_transform.c
+name glupload         # opengl (base), wg_parser.c
+name glcolorconvert   # opengl (base), wg_parser.c
+name glvideoflip      # opengl (base), wg_parser.c
+name gldeinterlace    # opengl (base), wg_parser.c
+name gldownload       # opengl (base), wg_parser.c
+name capssetter       # debug (good, -Ddebugutils), wg_parser.c
+name deinterlace      # deinterlace (good), wg_parser.c
+name videoflip        # videofilter (good), wg_parser.c
+name capsfilter       # coreelements (core), wg_transform.c
+name audiobuffersplit # audiobuffersplit (bad), wg_transform.c
+name appsrc           # app (base); wine's configure probes gstreamer-app
+name typefind         # coreelements (core), inside decodebin
+
+# Containers decodebin has to split (media_source.c, quartz_parser.c, wm_reader.c).
+autoplug video/quicktime                  # qtdemux, isomp4 (good)
+autoplug video/x-msvideo                  # avidemux, avi (good)
+autoplug video/x-matroska                 # matroskademux, matroska (good)
+autoplug video/webm                       # matroskademux, matroska (good)
+autoplug audio/x-wav                      # wavparse, wavparse (good)
+autoplug video/x-ms-asf                   # asfdemux, asf (ugly)
+autoplug application/ogg                  # oggdemux, ogg (base)
+autoplug application/x-id3                # id3demux, id3demux (good)
+autoplug application/x-apetag             # apedemux, apetag (good)
+autoplug video/mpegts,systemstream=true   # tsdemux, mpegtsdemux (bad)
+autoplug video/mpeg,systemstream=true,mpegversion=1  # mpegpsdemux, mpegpsdemux (bad); quartz MPEG-1 splitter
+autoplug audio/x-flac                     # flacparse, audioparsers (good)
+
+# Parsers wg_transform.c puts in front of a decoder. Optional there, but avdec_h264 cannot
+# take MF's unaligned byte-stream without h264parse.
+parser video/x-h264                                 # h264parse, videoparsersbad (bad)
+parser video/mpeg,mpegversion=1,systemstream=false  # mpegvideoparse, videoparsersbad (bad)
+parser audio/mpeg,mpegversion=1                     # mpegaudioparse, audioparsers (good)
+parser audio/mpeg,mpegversion=4                     # aacparse, audioparsers (good)
+
+# Decoders for the media types winegstreamer declares (wg_format.c, wg_media_type.c,
+# video_decoder.c, audio_decoder.c, wma_decoder.c, quartz_transform.c). All libav unless noted;
+# each one is an --enable-decoder entry in FFMPEG_CONFIGURE_ARGS.
+decoder video/x-h264
+decoder video/x-wmv,wmvversion=1
+decoder video/x-wmv,wmvversion=2
+decoder video/x-wmv,wmvversion=3
+decoder video/x-wmv,wmvversion=3,format=WVC1
+decoder video/x-cinepak
+decoder video/x-indeo,indeoversion=5
+decoder video/mpeg,mpegversion=1,systemstream=false
+decoder video/x-vp9
+decoder video/x-theora                    # theoradec, theora (base)
+decoder audio/mpeg,mpegversion=1,layer=3
+decoder audio/mpeg,mpegversion=1,layer=2
+decoder audio/mpeg,mpegversion=4
+decoder audio/x-wma,wmaversion=1
+decoder audio/x-wma,wmaversion=2
+decoder audio/x-wma,wmaversion=3
+decoder audio/x-wma,wmaversion=4
+decoder audio/x-xma,xmaversion=2
+decoder audio/x-vorbis                    # vorbisdec, vorbis (base)
+decoder audio/x-opus                      # opusdec, opus (base)
+
+# media_sink.c
+muxer video/quicktime,variant=iso         # mp4mux, isomp4 (good)
+muxer application/x-id3                   # id3mux, id3tag (bad)

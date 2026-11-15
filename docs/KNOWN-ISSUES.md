@@ -8,16 +8,17 @@ Known issues in the SpritzWine-Prater dist
 no longer excludes the GStreamer decode chain: `gst_orc`, `gstreamer`,
 `gst_base` (with GL and graphene, which wine's configure and the 32-bit
 WMReader path need), `gst_libav` on the vendored FFmpeg
-n4.3.3, plus trimmed `gst_good` (container demuxers, deinterlace, videoflip),
-`gst_bad` (h264parse only) and `gst_ugly` (asfdemux only, LGPL, no GPL
-options). Wine depends on them again, so `winegstreamer` is built and shipped. This is the second option below; the
+n4.3.3, plus trimmed `gst_good` (container demuxers, deinterlace, videoflip,
+capssetter), `gst_bad` (video parsers, MPEG-TS/PS demuxers, id3mux,
+audiobuffersplit) and `gst_ugly` (asfdemux only, LGPL, no GPL options). The
+smoke gate checks the dist against `prater/ci/gst-elements.txt`, the list of
+elements winegstreamer can request. Wine depends on them again, so `winegstreamer` is built and shipped. This is the second option below; the
 FFmpeg bump / GE-style winedmo rework was ruled out as a 122-patch backport.
 AV1 (`gst_plugins_rs`, `dav1d`), `libsoup` and the speech stack stay out.
 To confirm: run both titles below on a fresh prefix with `PROTON_LOG=1`.
 WMV/ASF sources demux through asfdemux and decode with the FFmpeg
-wmv1/wmv2/wmv3/vc1 and wmav2/wmapro decoders; untested at runtime. Still
-without a decoder: WMA v1, WMA Lossless and WMA Voice (not in
-`FFMPEG_CONFIGURE_ARGS`).
+wmv1/wmv2/wmv3/vc1 and wmav1/wmav2/wmapro/wmalossless decoders; untested at
+runtime. Still without a decoder: WMA Voice (not in `FFMPEG_CONFIGURE_ARGS`).
 
 Everything below describes the dist before the fix.
 

@@ -287,11 +287,17 @@ $(eval $(call rules-meson,gst_base,aarch64,unix))
 # SpritzWine: trimmed to what winegstreamer's media source needs. With winegstreamer present,
 # mfsrcsnk hands sources to the GStreamer byte stream handler by default, whose decodebin needs
 # the container demuxers (gst_libav registers none of mov/avi/matroska/wav) and hard-requires
-# deinterlace + videoflip (videofilter). No soup (libsoup), vpx or mpg123: ffmpeg decodes those.
+# deinterlace + videoflip (videofilter) + capssetter (debugutils). apetag: APE-tagged mp3 would
+# not typefind past the tag otherwise. No soup (libsoup) or icydemux (http only), no vpx or
+# mpg123 (ffmpeg decodes those), no videobox/autodetect (winegstreamer never asks for them).
+# Every element winegstreamer can request is listed in prater/ci/gst-elements.txt, which the
+# smoke gate checks against the dist: extend both together.
 GST_GOOD_MESON_ARGS := \
 	-Dauto_features=disabled \
+	-Dapetag=enabled \
 	-Daudioparsers=enabled \
 	-Davi=enabled \
+	-Ddebugutils=enabled \
 	-Ddeinterlace=enabled \
 	-Disomp4=enabled \
 	-Dmatroska=enabled \
@@ -312,12 +318,17 @@ $(eval $(call rules-meson,gst_good,aarch64,unix))
 ## gst-plugins-bad
 ##
 
-# SpritzWine: h264parse only. MF feeds byte-stream H.264 that is not AU-aligned, which
-# avdec_h264 cannot take directly; hls/mpegtsdemux are not needed for local playback.
-# audiobuffersplit: Valve's winegstreamer reblocks transcoded audio through it.
+# SpritzWine: videoparsers for h264parse -- MF feeds byte-stream H.264 that is not AU-aligned,
+# which avdec_h264 cannot take directly. audiobuffersplit: Valve's winegstreamer reblocks
+# transcoded audio through it. mpegtsdemux/mpegdemux: local .ts files and the quartz MPEG-1
+# splitter's system streams reach them through decodebin. id3tag: the MP3 media sink muxes
+# through id3mux. No hls (network).
 GST_BAD_MESON_ARGS := \
 	-Dauto_features=disabled \
 	-Dvideoparsers=enabled \
+	-Dmpegtsdemux=enabled \
+	-Dmpegdemux=enabled \
+	-Did3tag=enabled \
 	-Daudiobuffersplit=enabled
 
 GST_BAD_DEPENDS = gst_orc gstreamer gst_base
@@ -351,7 +362,9 @@ $(eval $(call rules-meson,gst_ugly,aarch64,unix))
 # SpritzWine: was matroska-only (gst-libav era). Widened for winedmo (WMF media playback):
 # the containers/codecs WMF titles actually ship -- mp4/mov, asf/wmv+wma, avi, mp3/ogg/wav/flac,
 # h264/hevc/vp8/vp9/vc1+wmv3 video, aac/wma/vorbis/opus/pcm audio. Decode only, no external
-# codec libs needed.
+# codec libs needed. On top of that, the decoders for media types winegstreamer itself declares
+# (wg_format.c, wma_decoder.c, quartz_transform.c): cinepak, indeo, MPEG-1/2 video and layer
+# I/II audio, WMA v1/lossless, XMA.
 FFMPEG_CONFIGURE_ARGS := \
 	--enable-shared \
 	--disable-static \
@@ -361,8 +374,9 @@ FFMPEG_CONFIGURE_ARGS := \
 	--disable-inline-asm \
 	--enable-protocol=file \
 	--enable-demuxer=matroska,mov,asf,avi,mpegts,mp3,ogg,wav,flac \
-	--enable-parser=h264,hevc,vc1,vp8,vp9,aac,mpegaudio,vorbis,opus \
+	--enable-parser=h264,hevc,vc1,vp8,vp9,aac,mpegaudio,mpegvideo,vorbis,opus \
 	--enable-decoder=h264,hevc,vp8,vp9,vc1,wmv1,wmv2,wmv3,msmpeg4v3,aac,mp3,wmav2,wmapro,vorbis,opus,flac,pcm_s16le,pcm_f32le \
+	--enable-decoder=cinepak,indeo2,indeo3,indeo4,indeo5,mpeg1video,mpeg2video,mp1,mp2,wmav1,wmalossless,xma1,xma2 \
 
 FFMPEG_i386-unix_CONFIGURE_ARGS := \
 	--cross-prefix=i686-linux-gnu- \

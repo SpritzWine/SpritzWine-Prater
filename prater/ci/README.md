@@ -141,8 +141,11 @@ of question in minutes, whichever way the truth falls.
 
 1. **shape** — new-WoW64 layout (no 32-bit unix `.so`), both PE arches, no `steamclient*.dll`
    dropped at the dist root (that hack broke every Steam title), `proton`/manifests present.
-2. **boot** — `wineboot -u` in a fresh prefix, under a timeout.
-3. **sync** — `synctest.c` (app-signaled: events, `WaitForMultipleObjects` any/all, alertable
+2. **gst** -- the dist's own GStreamer supplies every element in `gst-elements.txt`, the list
+   of what winegstreamer can request (`gstcheck.py`, plugin path set to the dist alone). A
+   trimmed-out plugin builds and boots fine; this is where it fails.
+3. **boot** -- `wineboot -u` in a fresh prefix, under a timeout.
+4. **sync** -- `synctest.c` (app-signaled: events, `WaitForMultipleObjects` any/all, alertable
    waits + APCs, message pump, mutex/semaphore, cross-bitness named events) and `synctest2.c`
    (server-signaled: overlapped pipes, waitable timer, process handles, IOCP), built for **both
    bitnesses** with mingw, each run with `PROTON_NO_NTSYNC` **unset** and **=1**, each under

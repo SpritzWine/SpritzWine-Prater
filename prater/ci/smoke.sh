@@ -7,7 +7,7 @@
 # crash were both green `make redist` builds. A build that links proves almost nothing, so
 # CI gates on behaviour.
 #
-# The sync lanes (3) earn their keep from the other direction: we once spent days convinced
+# The sync lanes (4) earn their keep from the other direction: we once spent days convinced
 # ntsync deadlocked 32-bit CEF launchers, shipped a per-game opt-out, and were wrong -- the
 # threads we found parked in /dev/ntsync ioctls were a *healthy* process (under ntsync every
 # wait is an ioctl). Running the same fixtures with ntsync on and off answers that question
@@ -15,8 +15,11 @@
 #
 #   1. shape   -- the dist tree looks like a new-WoW64 Proton (no 32-bit unix .so, no
 #                 dist-root steamclient64.dll, both PE arches present).  [the "shape" bugs]
-#   2. boot    -- `wineboot -u` in a *fresh* prefix, under a timeout.    [prefix-setup bugs]
-#   3. sync    -- the two PE sync fixtures (prater/ci/synctest*.c), each bitness, run with
+#   2. gst     -- the dist's GStreamer has every element winegstreamer can request
+#                 (prater/ci/gst-elements.txt). A trimmed-out plugin builds and boots; it
+#                 only shows as a broken video in-game.            [the capssetter bug]
+#   3. boot    -- `wineboot -u` in a *fresh* prefix, under a timeout.    [prefix-setup bugs]
+#   4. sync    -- the two PE sync fixtures (prater/ci/synctest*.c), each bitness, run with
 #                 ntsync ON (PROTON_NO_NTSYNC unset) and OFF (=1), under a timeout.
 #                 synctest.c  = app-signaled primitives (events, WFMO any/all, alertable+APC,
 #                               message pump, mutex/sem, cross-bitness named events)
@@ -50,7 +53,7 @@ while [ $# -gt 0 ]; do
     --redist) REDIST="$2"; shift 2 ;;
     --redist=*) REDIST="${1#*=}"; shift ;;
     --keep) KEEP=1; shift ;;
-    -h|--help) sed -n '2,30p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,33p' "$0"; exit 0 ;;
     *) echo "smoke: unknown argument: $1" >&2; exit 2 ;;
   esac
 done
@@ -80,7 +83,7 @@ say "== smoke: $REDIST"
 ## 1. Shape of the dist tree
 ##
 say
-say "-- [1/3] dist shape"
+say "-- [1/4] dist shape"
 
 check_file() { if [ -e "$REDIST/$1" ]; then ok "$1"; else bad "missing: $1"; fi; }
 check_file files/bin/wine
@@ -119,16 +122,37 @@ say "   version: $(cat "$REDIST/version" 2>/dev/null)"
 WINE="$REDIST/files/bin/wine"
 [ -x "$WINE" ] || { say; say "smoke: $WINE is not executable -- cannot run the behavioural lanes"; exit 1; }
 
-##
-## 2. Fixtures: build the two PE sync tests, both bitnesses.
-##
-say
-say "-- [2/3] building the sync fixtures (mingw)"
-
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/prater-smoke.XXXXXX")"
 # shellcheck disable=SC2317  # invoked by the EXIT trap
 cleanup() { if [ "$KEEP" = "1" ]; then say "smoke: work dir kept: $WORK"; else rm -rf "$WORK"; fi; }
 trap cleanup EXIT
+
+##
+## 2. GStreamer elements winegstreamer asks for
+##
+say
+say "-- [2/4] GStreamer elements (prater/ci/gst-elements.txt)"
+
+# env -i and a plugin path of the dist alone: a plugin installed on the runner must not
+# stand in for one the dist lacks. No scanner helper is shipped, hence REGISTRY_FORK=no.
+GST_LIB="$REDIST/files/lib/x86_64-linux-gnu"
+if ! command -v python3 >/dev/null 2>&1; then
+  bad "python3 not found -- run this inside the build image (see prater/ci/README.md)"
+elif env -i PATH="$PATH" HOME="$WORK" LD_LIBRARY_PATH="$GST_LIB" \
+      GST_PLUGIN_SYSTEM_PATH_1_0="$GST_LIB/gstreamer-1.0" GST_REGISTRY_1_0="$WORK/gst-registry.bin" \
+      GST_REGISTRY_FORK=no \
+      python3 "$CI_DIR/gstcheck.py" "$GST_LIB" >"$WORK/gstcheck.log" 2>&1; then
+  ok "$(tail -n 1 "$WORK/gstcheck.log")"
+else
+  grep -v '^ok ' "$WORK/gstcheck.log" | sed 's/^/        | /'
+  bad "GStreamer elements missing from the dist"
+fi
+
+##
+## 3. Fixtures: build the two PE sync tests, both bitnesses.
+##
+say
+say "-- [3/4] building the sync fixtures (mingw)"
 
 BIN="$WORK/bin"
 mkdir -p "$BIN"
@@ -157,10 +181,10 @@ for src in synctest synctest2; do
 done
 
 ##
-## 3. Behavioural lanes
+## 4. Behavioural lanes
 ##
 say
-say "-- [3/3] wineboot + sync fixtures"
+say "-- [4/4] wineboot + sync fixtures"
 
 have_ntsync=0
 [ -c /dev/ntsync ] && have_ntsync=1
