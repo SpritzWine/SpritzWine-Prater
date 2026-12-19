@@ -54,8 +54,12 @@ SW_SUBS=$(git config -f .gitmodules --get-regexp '\.path$' | awk '{print $2}' \
 echo "    components:" $SW_SUBS
 # --force repairs broken-but-"correct"-gitlink checkouts (e.g. a nested subproject dir left empty by
 # an interrupted earlier init), which a plain update silently skips.
+# GStreamer's only nested submodule is an LFS-backed test asset, not a decoder
+# dependency; the RC1 SDK has no git-lfs. Skip it during recursive initialization.
 # shellcheck disable=SC2086  # ditto: pass each component as its own argument
-git -c protocol.file.allow=always submodule update --init --force --recursive $SW_SUBS
+git -c protocol.file.allow=always \
+  -c submodule.subprojects/gst-integration-testsuites/medias.update=none \
+  submodule update --init --force --recursive $SW_SUBS
 
 echo "==> [2/4] Rust crates -> spritzwine/rust/target  (Unix .so + i686/x86_64 gnullvm PE .a)"
 # PE staticlibs are auto-discovered from both trees: src_dll/*_pe (user DLLs) and
