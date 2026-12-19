@@ -101,13 +101,9 @@ endif
 unix_ARCHS = $(subst -unix,,$(filter %-unix,$(ARCHS)))
 windows_ARCHS = $(subst -windows,,$(filter %-windows,$(ARCHS)))
 
-# SpritzWine: components excluded from the dist for a lean build -- the gstreamer media and
-# speech/TTS (openfst/kaldi/vosk/piper) stacks stay out. The skip is applied at the all/all-dist
-# auto-registration in make/rules-common.mk; default_pfx is trimmed to match.
-# Re-enabled on the spritzvalve (proton_11.0) wine base: ffmpeg (winedmo's vendored libavcodec
-# compiles against it) and the SteamVR components vrclient/wineopenxr/openxr (the Proton wine
-# APIs they need are native to the Valve base).
-SPRITZWINE_SKIP = gst_orc gstreamer gst_base gst_good gst_bad gst_libav gst_plugins_rs dav1d graphene libsoup openfst kaldi vosk piper
+# winedmo demuxes MP4 on this Valve base, but the Media Foundation decoder
+# transforms still need winegstreamer. Keep the decode chain in all/all-dist.
+SPRITZWINE_SKIP = gst_plugins_rs dav1d graphene libsoup openfst kaldi vosk piper
 
 i386_SOURCE_DATE_EPOCH := $(BASE_SOURCE_DATE_EPOCH)
 x86_64_SOURCE_DATE_EPOCH := $(shell expr $(BASE_SOURCE_DATE_EPOCH) - 10)
@@ -257,14 +253,12 @@ GST_BASE_MESON_ARGS := \
 	-Dvideoconvertscale=enabled \
 	-Dvorbis=enabled \
 	-Dorc=enabled \
-	-Dx11=enabled \
-	-Dgl=enabled \
-	-Dgl-graphene=enabled \
-	-Dgl_platform=glx,egl \
 	--wrap-mode nodownload \
 
+# SpritzWine: no x11/gl/gl-graphene -- winegstreamer links only the video/audio/tag libs, and
+# dropping GL drops the graphene dependency.
 GST_BASE_LDFLAGS = -lm
-GST_BASE_DEPENDS = gst_orc graphene gstreamer
+GST_BASE_DEPENDS = gst_orc gstreamer
 GST_BASE_HOST_DEPENDS = gst_orc
 
 $(eval $(call rules-source,gst_base,$(SRCDIR)/gstreamer/subprojects/gst-plugins-base))
@@ -277,28 +271,21 @@ $(eval $(call rules-meson,gst_base,aarch64,unix))
 ## gst-plugins-good
 ##
 
+# The GStreamer byte-stream fallback needs container demuxers, deinterlace
+# and videoflip. Local playback does not need the libsoup network source.
 GST_GOOD_MESON_ARGS := \
-	-Dapetag=enabled \
 	-Dauto_features=disabled \
 	-Daudioparsers=enabled \
-	-Dautodetect=enabled \
 	-Davi=enabled \
-	-Ddebugutils=enabled \
 	-Ddeinterlace=enabled \
-	-Dicydemux=enabled \
 	-Disomp4=enabled \
 	-Dmatroska=enabled \
-	-Dmpg123=enabled \
-	-Dvideobox=enabled \
 	-Dvideofilter=enabled \
-	-Dvpx=enabled \
 	-Dwavparse=enabled \
 	-Did3demux=enabled \
-	-Dmpg123=enabled \
-	-Dsoup=enabled \
 	-Dorc=enabled
 
-GST_GOOD_DEPENDS = gst_orc gstreamer gst_base libsoup
+GST_GOOD_DEPENDS = gst_orc gstreamer gst_base
 GST_GOOD_HOST_DEPENDS = gst_orc
 
 $(eval $(call rules-source,gst_good,$(SRCDIR)/gstreamer/subprojects/gst-plugins-good/))
@@ -310,11 +297,10 @@ $(eval $(call rules-meson,gst_good,aarch64,unix))
 ## gst-plugins-bad
 ##
 
+# h264parse aligns compressed samples to access units for avdec_h264.
 GST_BAD_MESON_ARGS := \
 	-Dauto_features=disabled \
-	-Dvideoparsers=enabled \
-	-Dhls=enabled \
-	-Dmpegtsdemux=enabled
+	-Dvideoparsers=enabled
 
 GST_BAD_DEPENDS = gst_orc gstreamer gst_base
 
@@ -363,8 +349,9 @@ $(eval $(call rules-configure,ffmpeg,i386,unix))
 $(eval $(call rules-configure,ffmpeg,x86_64,unix))
 $(eval $(call rules-configure,ffmpeg,aarch64,unix))
 
-# SpritzWine: ffmpeg used to be a gst-libav-only build input with a no-op dist ("we don't
-# ship it"). winedmo.so links it at runtime now, so the default dist rule ships its libs.
+# SpritzWine: upstream treats ffmpeg as a gst-libav-only build input with a no-op dist ("we
+# don't ship it"). Here winedmo.so and libgstlibav.so both link it at runtime, so the default
+# dist rule ships its libs.
 
 ##
 ## gst-libav
@@ -669,10 +656,10 @@ WINE_aarch64_AUTOCONF_ARGS = \
 
 # SpritzWine: drop the external vkd3d -- its VKD3D_PE_LIBS use GNU-ld '-l:libvkd3d-1.dll' syntax that
 # lld-link (our clang/lld PE side) cannot open. Wine builds wined3d against its OWN bundled libs/vkd3d
-# instead; d3d12 for games comes from the vkd3d-proton DLL override. The gstreamer/speech stacks stay
-# dropped; ffmpeg is BACK for the spritzvalve base -- winedmo's vendored libavcodec compiles against
-# the vendored ffmpeg (n4.3.3) via the dependency pkg-config env, exactly Valve's arrangement.
-WINE_DEPENDS = ffmpeg
+# instead; d3d12 for games comes from the vkd3d-proton DLL override. The speech stack stays dropped.
+# gst_orc/gstreamer/gst_base put gstreamer-1.0 on wine's pkg-config path -- without them configure
+# silently skips winegstreamer. ffmpeg (n4.3.3) is what winedmo's libavcodec use compiles against.
+WINE_DEPENDS = gst_orc gstreamer gst_base ffmpeg
 WINE_i386_DEPENDS =
 WINE_x86_64_DEPENDS =
 WINE_aarch64_DEPENDS =
@@ -1462,12 +1449,12 @@ endif
 ## default_pfx
 ##
 
-# SpritzWine: dropped the gstreamer media backends (gst_good/gst_bad/gst_libav/gst_plugins_rs) --
-# see SPRITZWINE_SKIP; winedmo (ffmpeg-backed) covers WMF media playback instead.
+# SpritzWine: gst_good/gst_bad/gst_libav are the plugins winegstreamer loads at runtime (demux,
+# h264parse, libav decoders); only gst_plugins_rs (AV1) stays dropped -- see SPRITZWINE_SKIP.
 # SteamVR components (vrclient/wineopenxr) are BACK: the Proton wine APIs they need
 # (ProcessWineUnixPid, VkCreateInfoWineDeviceCallback, __wine_set_unix_env) are native
 # to the spritzvalve proton_11.0 wine base.
-default_pfx: wine lsteamclient steamexe vrclient wineopenxr $(WINEOPENXR64_JSON) dxvk dxvk-nvapi vkd3d-proton
+default_pfx: wine gst_good gst_bad gst_libav lsteamclient steamexe vrclient wineopenxr $(WINEOPENXR64_JSON) dxvk dxvk-nvapi vkd3d-proton
 	find $(DST_LIBDIR)/wine -type f -execdir chmod a-w '{}' '+'
 	rm -rf $(abspath $(DIST_PREFIX))
 	rm -rf $(abspath $(DIST_PREFIX_ARM64))
@@ -1520,7 +1507,7 @@ DIST_OFL_LICENSE := $(DST_BASE)/LICENSE.OFL
 $(DIST_OFL_LICENSE): $(OFL_LICENSE)
 	cp -a $< $@
 
-# dav1d is not built here (see SPRITZWINE_SKIP: winedmo/ffmpeg covers media playback), so the
+# dav1d is not built here (see SPRITZWINE_SKIP), so the
 # submodule is never checked out -- and its AV1 patent grant has nothing to cover, because no
 # AV1 decoder ships. Upstream Proton dists the grant unconditionally, which on a tree without
 # dav1d fails the whole redist with:
