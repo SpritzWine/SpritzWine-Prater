@@ -15,7 +15,7 @@ ENV DEBIAN_FRONTEND=noninteractive
 
 # lld for the PE-side link (clang -fuse-ld=lld / lld-link). The SDK has clang + llvm-dlltool already.
 RUN apt-get update \
- && apt-get install -y --no-install-recommends lld \
+ && apt-get install -y --no-install-recommends lld libbluetooth-dev patchelf \
  && rm -rf /var/lib/apt/lists/*
 
 # Modern Rust (overrides the SDK's system 1.68) + the gnullvm PE targets the real-PE staticlib needs.
