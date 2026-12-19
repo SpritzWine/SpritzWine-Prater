@@ -1547,11 +1547,14 @@ all-dist: $(DIST_LICENSE) $(DIST_OFL_LICENSE) $(DIST_AV1_PATENTS)
 $(eval $(call rules-source,protonfixes,$(SRCDIR)/protonfixes))
 $(eval $(call rules-common,protonfixes,x86_64,unix))
 
+# The rolling Debian pool retired the 6.0-29 patch set pinned by protonfixes.
+PROTONFIXES_UNZIP_URL := https://snapshot.debian.org/archive/debian/20250311T215724Z/pool/main/u/unzip
+
 $(OBJ)/.protonfixes-x86_64-build:
 	cd $(PROTONFIXES_SRC) && \
-	env $(PROTONFIXES_x86_64_ENV) BUILD=$(PROTONFIXES_x86_64_OBJ) TARGET_ARCH=$(TARGET_ARCH) make
+	env $(PROTONFIXES_x86_64_ENV) BUILD=$(PROTONFIXES_x86_64_OBJ) TARGET_ARCH=$(TARGET_ARCH) make UNZIP_BASE_URL=$(PROTONFIXES_UNZIP_URL)
 	cd $(PROTONFIXES_SRC) && \
-	env $(PROTONFIXES_x86_64_ENV) BUILD=$(PROTONFIXES_x86_64_OBJ) DIST=$(PROTONFIXES_x86_64_DST) TARGET_ARCH=$(TARGET_ARCH) make install
+	env $(PROTONFIXES_x86_64_ENV) BUILD=$(PROTONFIXES_x86_64_OBJ) DIST=$(PROTONFIXES_x86_64_DST) TARGET_ARCH=$(TARGET_ARCH) make UNZIP_BASE_URL=$(PROTONFIXES_UNZIP_URL) install
 	touch $@
 
 PROTONFIXES_TARGET := $(addprefix $(DST_BASE)/,protonfixes)
