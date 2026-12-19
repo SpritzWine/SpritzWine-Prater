@@ -92,6 +92,20 @@ check_file proton
 check_file toolmanifest.vdf
 check_file version
 
+# A build-tree RUNPATH can hide a missing library until the tarball moves.
+unixdir="$REDIST/files/lib/wine/x86_64-unix"
+for pair in ntdll:ntdll ntdll:bluetooth comdlg32:comdlg32 localspl:comdlg32; do
+  module="${pair%:*}.so"
+  lib="libwine_${pair#*:}.so"
+  if patchelf --print-needed "$unixdir/$module" | grep -Fx "$lib" >/dev/null &&
+     [ "$(patchelf --print-rpath "$unixdir/$module")" = '$ORIGIN' ] &&
+     env -u LD_LIBRARY_PATH -u LD_PRELOAD ldd "$unixdir/$module" | grep -F "$lib => $unixdir/$lib (" >/dev/null; then
+    ok "$module loads bundled $lib"
+  else
+    bad "$module does not resolve $lib from its own directory"
+  fi
+done
+
 # new-WoW64: there is NO 32-bit unix side. A .so under i386-unix means someone
 # re-enabled the i386 unix build and the two sync backends now disagree about which
 # process signals what -- exactly the class of breakage the sync lanes below hunt.

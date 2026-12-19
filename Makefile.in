@@ -698,9 +698,8 @@ $(eval $(call rules-autoconf,wine,x86_64,unix))
 $(eval $(call rules-autoconf,wine,aarch64,unix))
 
 # SpritzWine: build the Rust pieces wine links, before the wine build. Two kinds:
-#  - Unix cdylibs (libwine_ntdll.so -> ntdll.so, libwine_comdlg32.so -> comdlg32.so,
-#    libwine_winebus.so -> winebus.so),
-#    linked via RPATH and dlopen'd at runtime;
+#  - Unix cdylibs: ntdll uses the QPC and Bluetooth clients; comdlg32 and
+#    localspl share the portal client. Only the controller tier links winebus.
 #  - PE staticlibs: every <name>_pe crate builds libwine_<name>_pe.a (one per gnullvm
 #    arch), linked into the Wine module dlls/<name> -- user DLLs under src_dll/ (ntdll_pe
 #    -> ntdll.dll [threadpool/unwind], avrt_pe -> avrt.dll [MMCSS]), kernel drivers under
@@ -710,11 +709,12 @@ $(eval $(call rules-autoconf,wine,aarch64,unix))
 # in-container (keeping target/ ownership consistent). The PE .a's are NOT wine makedep
 # prerequisites, so drop the stale module image to force a relink when they change.
 SPRITZWINE_RUST_SRC := $(SRCDIR)/spritzwine/rust
-SPRITZWINE_RUST_SRCS := $(shell find $(SPRITZWINE_RUST_SRC) -name target -prune -o -name '*.rs' -print 2>/dev/null)
+SPRITZWINE_RUST_SRCS := $(shell find $(SPRITZWINE_RUST_SRC) -name target -prune -o \( -name '*.rs' -o -name Cargo.toml \) -print 2>/dev/null)
+SPRITZWINE_RUST_DEPS := $(SPRITZWINE_RUST_SRC)/target/x86_64-unknown-linux-gnu/release/deps
 # Tree-relative crate dirs (src_dll/<name>_pe = user DLLs, src_sys/<name>_pe = drivers).
 SPRITZWINE_PE_MANIFESTS := $(patsubst $(SPRITZWINE_RUST_SRC)/%,%,$(wildcard $(SPRITZWINE_RUST_SRC)/src_dll/*_pe $(SPRITZWINE_RUST_SRC)/src_sys/*_pe))
 $(OBJ)/.spritzwine-rust: $(SPRITZWINE_RUST_SRCS)
-	cd "$(SPRITZWINE_RUST_SRC)" && cargo build --release -p wine_ntdll -p wine_comdlg32 -p wine_winebus
+	cd "$(SPRITZWINE_RUST_SRC)" && cargo build --release -p wine_ntdll -p wine_comdlg32 -p wine_winebus -p wine_bluetooth
 	cd "$(SPRITZWINE_RUST_SRC)" && for t in i686-pc-windows-gnullvm x86_64-pc-windows-gnullvm; do \
 		for m in $(SPRITZWINE_PE_MANIFESTS); do \
 			cargo build --release --manifest-path $$m/Cargo.toml --target-dir target --target $$t || exit 1; \
@@ -772,6 +772,12 @@ $(OBJ)/.wine-x86_64-configure: $(OBJ)/.wine-specfiles
 $(OBJ)/.wine-aarch64-configure: $(OBJ)/.wine-specfiles
 
 $(OBJ)/.wine-x86_64-post-build:
+	# Stage before rules-common strips and copies the installed Wine tree for default_pfx.
+	grep -qx '#define HAVE_BLUETOOTH_RFCOMM_H 1' $(WINE_x86_64_OBJ)/include/config.h || { echo 'Wine built without RFCOMM support' >&2; exit 1; }
+	install -m 644 $(addprefix $(SPRITZWINE_RUST_DEPS)/,libwine_ntdll.so libwine_comdlg32.so libwine_bluetooth.so) $(WINE_x86_64_DST)/lib/wine/x86_64-unix/
+	cd $(WINE_x86_64_DST)/lib/wine/x86_64-unix && for so in ntdll.so comdlg32.so localspl.so; do \
+		patchelf --set-rpath '$$ORIGIN' "$$so" || exit 1; \
+	done
 	mkdir -p $(DST_DIR)/bin
 	$(call install-strip,$(WINE_x86_64_DST)/bin/wine,$(DST_DIR)/bin)
 	$(call install-strip,$(WINE_x86_64_DST)/bin/wineserver,$(DST_DIR)/bin)

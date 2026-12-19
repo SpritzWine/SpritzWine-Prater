@@ -75,6 +75,7 @@ RUST_STEP='
     set -e
     cargo build --release -p wine_ntdll
     cargo build --release -p wine_comdlg32
+    cargo build --release -p wine_bluetooth
     cargo build --release -p wine_winebus
     for t in i686-pc-windows-gnullvm x86_64-pc-windows-gnullvm; do
       for m in src_dll/*_pe/Cargo.toml src_sys/*_pe/Cargo.toml; do
