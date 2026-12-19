@@ -209,11 +209,15 @@ $(eval $(call rules-meson,gst_orc,aarch64,unix))
 ## gstreamer
 ##
 
+# 1.28 gates the runtime plugin scanner on tools; disable its Rust PTP helper.
 GSTREAMER_MESON_ARGS := \
+	-Dauto_features=disabled \
 	-Dgst_parse=false \
 	-Dbenchmarks=disabled \
-	-Dtools=disabled \
-	-Dbash-completion=disabled
+	-Dtools=enabled \
+	-Dptp-helper=disabled \
+	-Dbash-completion=disabled \
+	--wrap-mode nodownload
 
 GSTREAMER_LDFLAGS = -lm
 GSTREAMER_DEPENDS = gst_orc
@@ -222,6 +226,17 @@ $(eval $(call rules-source,gstreamer,$(SRCDIR)/gstreamer/subprojects/gstreamer))
 $(eval $(call rules-meson,gstreamer,i386,unix))
 $(eval $(call rules-meson,gstreamer,x86_64,unix))
 $(eval $(call rules-meson,gstreamer,aarch64,unix))
+
+# Stage only the runtime helper; developer tools stay out of the dist.
+$(OBJ)/.gstreamer-x86_64-post-build:
+	mkdir -p $(DST_DIR)/libexec/gstreamer-1.0
+	$(call install-strip,$(GSTREAMER_x86_64_DST)/libexec/gstreamer-1.0/gst-plugin-scanner,$(DST_DIR)/libexec/gstreamer-1.0)
+	touch $@
+
+$(OBJ)/.gstreamer-aarch64-post-build:
+	mkdir -p $(DST_DIR)/libexec/gstreamer-1.0
+	$(call install-strip,$(GSTREAMER_aarch64_DST)/libexec/gstreamer-1.0/gst-plugin-scanner,$(DST_DIR)/libexec/gstreamer-1.0)
+	touch $@
 
 
 ##
@@ -253,6 +268,7 @@ GST_BASE_MESON_ARGS := \
 	-Dvideoconvertscale=enabled \
 	-Dvorbis=enabled \
 	-Dorc=enabled \
+	-Dorc-compiler=enabled \
 	-Dgl=enabled \
 	-Dgl-graphene=disabled \
 	-Dgl-jpeg=disabled \
@@ -291,7 +307,8 @@ GST_GOOD_MESON_ARGS := \
 	-Dvideofilter=enabled \
 	-Dwavparse=enabled \
 	-Did3demux=enabled \
-	-Dorc=enabled
+	-Dorc=enabled \
+	--wrap-mode nodownload
 
 GST_GOOD_DEPENDS = gst_orc gstreamer gst_base
 GST_GOOD_HOST_DEPENDS = gst_orc
@@ -308,7 +325,8 @@ $(eval $(call rules-meson,gst_good,aarch64,unix))
 # h264parse aligns compressed samples to access units for avdec_h264.
 GST_BAD_MESON_ARGS := \
 	-Dauto_features=disabled \
-	-Dvideoparsers=enabled
+	-Dvideoparsers=enabled \
+	--wrap-mode nodownload
 
 GST_BAD_DEPENDS = gst_orc gstreamer gst_base
 
@@ -325,6 +343,7 @@ $(eval $(call rules-meson,gst_bad,aarch64,unix))
 # the containers/codecs WMF titles actually ship -- mp4/mov, asf/wmv+wma, avi, mp3/ogg/wav/flac,
 # h264/hevc/vp8/vp9/vc1+wmv3 video, aac/wma/vorbis/opus/pcm audio. Decode only, no external
 # codec libs needed.
+# gst-libav 1.28 uses these filters for deinterlace and video comparison.
 FFMPEG_CONFIGURE_ARGS := \
 	--enable-shared \
 	--disable-static \
@@ -332,6 +351,7 @@ FFMPEG_CONFIGURE_ARGS := \
 	--disable-programs \
 	--disable-doc \
 	--disable-inline-asm \
+	--enable-filter=buffer,buffersink,yadif,ssim,psnr \
 	--enable-protocol=file \
 	--enable-demuxer=matroska,mov,asf,avi,mpegts,mp3,ogg,wav,flac \
 	--enable-parser=h264,hevc,vc1,vp8,vp9,aac,mpegaudio,vorbis,opus \
@@ -364,6 +384,11 @@ $(eval $(call rules-configure,ffmpeg,aarch64,unix))
 ##
 ## gst-libav
 ##
+
+# Use the FFmpeg built above; never fall back to the wrap's separate FFmpeg.
+GST_LIBAV_MESON_ARGS := \
+	-Dauto_features=disabled \
+	--wrap-mode nofallback
 
 GST_LIBAV_DEPENDS = gst_orc gstreamer gst_base ffmpeg
 
