@@ -165,3 +165,54 @@ hello-world; only the exit code survives), so output is captured through a FIFO 
 reader has its own timeout, because after `timeout` kills a deadlocked test its surviving
 children still hold the write end and a plain `| tee` would hang the gate exactly when it
 matters.
+
+## Opt-in cutscene regression (`prater/ci/test-cutscene.sh`)
+
+This manual lane exercises the Media Session fixture; it is not part of the build or smoke
+workflows. It requires Docker, an extracted runner containing `files/bin/wine` and its packaged
+FFmpeg/GStreamer files, the `mf-cutscene.c` fixture, and an image with
+`x86_64-w64-mingw32-gcc`.
+
+### Fixture contract
+
+Use the local user-supplied Severed Steel file
+`ThankYouVeryCool/Content/Movies/SS_scene1_sound.mp4`, not an arbitrary MP4. Its contract is
+H.264 1920x1080 at 60 fps plus stereo AAC at 48 kHz, approximately 29.33 s long. Do not copy or
+redistribute the MP4 in the repository.
+
+### Reproduction
+
+Replace the quoted path assignments with local paths, then run the same input against all three
+runners.
+
+```sh
+FIXTURE="/path/to/ThankYouVeryCool/Content/Movies/SS_scene1_sound.mp4"
+BASELINE_RUNNER="/path/to/baseline/runner"
+KNOWN_GOOD_RUNNER="/path/to/known-good/runner"
+CANDIDATE_RUNNER="/path/to/candidate/runner"
+IMAGE="spritzwine-prater-build:steamrt4"
+
+IMAGE="$IMAGE" prater/ci/test-cutscene.sh "$BASELINE_RUNNER" "$FIXTURE"
+IMAGE="$IMAGE" prater/ci/test-cutscene.sh "$KNOWN_GOOD_RUNNER" "$FIXTURE"
+IMAGE="$IMAGE" prater/ci/test-cutscene.sh "$CANDIDATE_RUNNER" "$FIXTURE"
+```
+
+`IMAGE` defaults to `spritzwine-prater-build:steamrt4` and can be overridden. `TMPDIR` defaults to
+`/tmp`. The input is mounted read-only as `/fixture/scene.mp4`, and the probe receives
+`Z:\fixture\scene.mp4`.
+
+### Verified result and acceptance
+
+The whole-clip test is proven. A pass requires successful `MESessionEnded`, >=90% stream duration
+and A/V overlap, timeline checks for monotonic timestamps and A/V alignment, plausible frame/PCM
+counts, and content checks for non-black/changing video and non-silent/audible PCM. Opening a
+decoder alone is not sufficient.
+
+Verified controls: `e95bf14d6` fails topology with `MF_E_NO_MORE_TYPES` (`0xc00d36b9`);
+CachyOS 11.0 20261015 SLR passed with 1760 frames and 29333ms overlap.
+
+These checks inspect offline decoded buffers only; they do not demonstrate game render, gameplay,
+or campaign playback. The wrapper uses a fresh temporary HOME, Wine prefix, and GStreamer registry,
+with runner libraries and plugins and no host GStreamer or replacement media. A successful probe
+must exit zero and end with `PASS ...`; timeouts, missing output, and other errors fail. Failed
+runs keep their temporary logs; `KEEP=1` also keeps them after success.
