@@ -710,11 +710,18 @@ $(eval $(call rules-autoconf,wine,aarch64,unix))
 # prerequisites, so drop the stale module image to force a relink when they change.
 SPRITZWINE_RUST_SRC := $(SRCDIR)/spritzwine/rust
 SPRITZWINE_RUST_SRCS := $(shell find $(SPRITZWINE_RUST_SRC) -name target -prune -o \( -name '*.rs' -o -name Cargo.toml \) -print 2>/dev/null)
-SPRITZWINE_RUST_DEPS := $(SPRITZWINE_RUST_SRC)/target/x86_64-unknown-linux-gnu/release/deps
+SPRITZWINE_RUST_RELEASE := $(SPRITZWINE_RUST_SRC)/target/x86_64-unknown-linux-gnu/release
+SPRITZWINE_RUST_DEPS := $(SPRITZWINE_RUST_RELEASE)/deps
 # Tree-relative crate dirs (src_dll/<name>_pe = user DLLs, src_sys/<name>_pe = drivers).
 SPRITZWINE_PE_MANIFESTS := $(patsubst $(SPRITZWINE_RUST_SRC)/%,%,$(wildcard $(SPRITZWINE_RUST_SRC)/src_dll/*_pe $(SPRITZWINE_RUST_SRC)/src_sys/*_pe))
-$(OBJ)/.spritzwine-rust: $(SPRITZWINE_RUST_SRCS)
+$(OBJ)/.spritzwine-rust: $(SPRITZWINE_RUST_SRCS) $(SRCDIR)/Makefile.in
 	cd "$(SPRITZWINE_RUST_SRC)" && cargo build --release -p wine_ntdll -p wine_comdlg32 -p wine_winebus -p wine_bluetooth
+	# Cargo 1.100 leaves final cdylibs in release/, but Wine's generated link
+	# flags search release/deps/. Stable relative links support both layouts.
+	cd "$(SPRITZWINE_RUST_RELEASE)" && mkdir -p deps && \
+	for so in libwine_ntdll.so libwine_comdlg32.so libwine_bluetooth.so libwine_winebus.so; do \
+		ln -sf "../$$so" "deps/$$so" || exit 1; \
+	done
 	cd "$(SPRITZWINE_RUST_SRC)" && for t in i686-pc-windows-gnullvm x86_64-pc-windows-gnullvm; do \
 		for m in $(SPRITZWINE_PE_MANIFESTS); do \
 			cargo build --release --manifest-path $$m/Cargo.toml --target-dir target --target $$t || exit 1; \

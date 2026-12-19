@@ -77,6 +77,12 @@ RUST_STEP='
     cargo build --release -p wine_comdlg32
     cargo build --release -p wine_bluetooth
     cargo build --release -p wine_winebus
+    # Cargo 1.100 leaves final cdylibs in release/, but the generated Wine link
+    # flags search release/deps/. Stable relative links support both layouts.
+    mkdir -p target/x86_64-unknown-linux-gnu/release/deps
+    for so in libwine_ntdll.so libwine_comdlg32.so libwine_bluetooth.so libwine_winebus.so; do
+      ln -sf "../$so" "target/x86_64-unknown-linux-gnu/release/deps/$so"
+    done
     for t in i686-pc-windows-gnullvm x86_64-pc-windows-gnullvm; do
       for m in src_dll/*_pe/Cargo.toml src_sys/*_pe/Cargo.toml; do
         cargo build --release --manifest-path "$m" --target-dir target --target "$t"
