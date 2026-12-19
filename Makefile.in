@@ -253,10 +253,17 @@ GST_BASE_MESON_ARGS := \
 	-Dvideoconvertscale=enabled \
 	-Dvorbis=enabled \
 	-Dorc=enabled \
+	-Dgl=enabled \
+	-Dgl-graphene=disabled \
+	-Dgl-jpeg=disabled \
+	-Dgl-png=disabled \
+	-Dgl_api=opengl \
+	-Dgl_platform=egl \
+	-Dgl_winsys=egl \
 	--wrap-mode nodownload \
 
-# SpritzWine: no x11/gl/gl-graphene -- winegstreamer links only the video/audio/tag libs, and
-# dropping GL drops the graphene dependency.
+# Wine requires gstreamer-gl-1.0. Build the required EGL/OpenGL stack without
+# X11, graphene, JPEG or PNG.
 GST_BASE_LDFLAGS = -lm
 GST_BASE_DEPENDS = gst_orc gstreamer
 GST_BASE_HOST_DEPENDS = gst_orc
