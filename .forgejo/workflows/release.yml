@@ -1,141 +1,29 @@
-# Release: tag `v*` -> build -> smoke -> tarball -> Codeberg release.
-#
-# Same runner, same scripts as build.yml -- the artifact a release publishes is byte-for-byte
-# what `prater/package.sh` makes locally. (Until now the dist/ tarballs were rolled by hand.)
-#
-# The publish step is beisl's, verbatim in spirit: plain curl, no Node actions (the job
-# container is the build image and has no node), token via a header FILE so it never reaches
-# a command line or an xtrace.
-#
-# One-time repo setup on Codeberg:
-#   1. Settings -> Units -> enable Actions.
-#   2. Settings -> Actions -> Secrets -> add RELEASE_TOKEN (access token, repository write).
-#      TODO(user): the automatic Actions token cannot create releases; this secret is required.
-#
-# Cut a release:  git tag v0.3.0 && git push codeberg v0.3.0
+# Public releases are held while codec release rights are unresolved.
+# This workflow intentionally has no checkout, build, package, token, or upload steps.
+# A tag, prerelease flag, or manual dispatch is not approval.
 
-name: release
+name: release-hold
 
 on:
   push:
-    # The release scheme IS the family scheme: prater-<base>-<version>. v* kept for legacy
-    # SemVer tags. Pre-release is by identifier (alpha/beta/rc), not by the version hyphen
-    # -- see the Publish step -- so prater-11.0-3 is a FINAL release.
     tags: ["prater-*", "v*"]
-
-concurrency:
-  group: prater-build
-  cancel-in-progress: false
+  workflow_dispatch:
 
 jobs:
-  release:
+  hold:
     runs-on: prater-local
-    container:
-      image: spritzwine-prater-build:steamrt4
-    env:
-      SRC: /cache/prater/src
-      CARGO_HOME: /cache/cargo
-      CCACHE_DIR: /cache/prater/ccache
     steps:
-      - name: Sync the persistent work tree
+      - name: Fail closed before any release operation
         run: |
           set -eu
-          git config --global --add safe.directory '*'
-          # SpritzWine's .gitmodules points `wine` at ssh://git@codeberg.org/... .
-          # CI has no SSH key, so a cold tree would die on the nested submodule fetch
-          # with 'Permission denied (publickey)'. Everything here is public: read it
-          # over HTTPS instead. (Old pins carry the ssh URL forever, so this rewrite
-          # has to live here, not only in the current .gitmodules.)
-          git config --global url."https://codeberg.org/".insteadOf "ssh://git@codeberg.org/"
-          mkdir -p "$SRC"
-          [ -d "$SRC/.git" ] || git init -q "$SRC"
-          url="$FORGEJO_SERVER_URL/$FORGEJO_REPOSITORY"
-          # --force on --tags: a re-cut/force-moved release tag (prater-11.0-3, v*)
-          # would otherwise make `fetch --tags` reject the persistent tree's old tag
-          # (exit 1) and wedge the Sync under set -e.
-          git -C "$SRC" fetch -q --tags --force "$url" "$FORGEJO_SHA" \
-            || git -C "$SRC" fetch -q --tags --force "$url" "$FORGEJO_REF"
-          git -C "$SRC" reset -q --hard FETCH_HEAD
-
-      - name: Assert the build image matches this commit
-        # force_pull is off and the tag is local, so the runner CANNOT know its image is
-        # stale -- and a stale image fails hours into a Proton build in whatever way the
-        # difference dictates. The image bakes its stamp (Dockerfile + vendored ntsync
-        # header) in at build time; this turns "stale image" into a 5-second failure with
-        # instructions.
-        run: |
-          set -eu
-          cd "$SRC"
-          want=$(cat prater/ci/build-env.sha256)
-          have=$(cat /etc/spritzwine/build-env.sha256 2>/dev/null || echo "MISSING (image predates stamp-baking)")
-          if [ "$want" != "$have" ]; then
-            echo "The runner's spritzwine-prater-build:steamrt4 image does not match this commit." >&2
-            echo "  repo stamp:  $want" >&2
-            echo "  image stamp: $have" >&2
-            echo "Rebuild it on the runner host from THIS commit:" >&2
-            echo "  ./prater/ci/rebuild.sh   (stamps, builds, verifies the bake, prunes)" >&2
-            exit 1
-          fi
-          echo "image matches: $want"
-
-      - name: Build
-        run: |
-          set -eu
-          mkdir -p "$CARGO_HOME" "$CCACHE_DIR"
-          cd "$SRC"
-          # Through prater/ci/quiet.sh: a Proton build prints tens of thousands of
-          # compiler lines. Full output to the cache disk; heartbeat + phases here,
-          # and on failure the error lines (not just a tail of trailing noise).
-          NATIVE=1 JOBS=$(nproc) ./prater/ci/quiet.sh /cache/prater/build.log ./prater/build-prater.sh
-
-      - name: Smoke
-        # No unsmoked release. This is the only thing standing between a tag and a tarball
-        # that deadlocks on first launch.
-        run: cd "$SRC" && ./prater/ci/smoke.sh
-
-      - name: Package
-        run: |
-          set -eu
-          cd "$SRC"
-          rm -rf dist
-          VERSION="$FORGEJO_REF_NAME" ./prater/package.sh
-          ls -l dist/*.tar.xz dist/SHA256SUMS
-
-      - name: Publish release
-        env:
-          RELEASE_TOKEN: ${{ secrets.RELEASE_TOKEN }}
-        run: |
-          set -eu
-          cd "$SRC"
-          # Token hygiene (beisl's, kept): the token reaches curl through a header *file*, so
-          # it is never in argv (ps) and the two lines that expand it swallow their own xtrace.
-          { test -n "${RELEASE_TOKEN:-}"; } 2>/dev/null \
-            || { echo "RELEASE_TOKEN secret is not set" >&2; exit 1; }
-          api="$FORGEJO_SERVER_URL/api/v1/repos/$FORGEJO_REPOSITORY"
-          hdr=$(mktemp)
-          { printf 'Authorization: token %s\n' "$RELEASE_TOKEN" > "$hdr"; } 2>/dev/null
-          # Pre-release when the tag carries an explicit identifier (alpha/beta/rc), NOT
-          # merely any hyphen -- so a family-style version like `11.0-3` stays a FINAL
-          # release, while v0.2.0-alpha / prater-11.0-3-rc.1 are flagged pre-release.
-          case "$FORGEJO_REF_NAME" in *-alpha*|*-beta*|*-rc*) pre=true ;; *) pre=false ;; esac
-          # The release body carries the provenance the tarball also carries: which spritzwine
-          # (and which wine under it) this Proton was built from.
-          notes=$(printf 'SpritzWine-Prater %s\n\n```\n%s\n```\n' \
-                    "$FORGEJO_REF_NAME" "$(cat dist/*/build-manifest.txt)")
-          command -v jq >/dev/null || { apt-get -qq update && apt-get -qq install -y jq; } >/dev/null 2>&1
-          payload=$(jq -n --arg tag "$FORGEJO_REF_NAME" --arg body "$notes" --argjson pre "$pre" \
-                    '{tag_name:$tag, name:$tag, prerelease:$pre, body:$body}')
-          resp=$(curl -sf -X POST "$api/releases" -H @"$hdr" \
-                   -H "Content-Type: application/json" -d "$payload" \
-                 || curl -sf "$api/releases/tags/$FORGEJO_REF_NAME" -H @"$hdr" || true)
-          id=$(printf '%s' "$resp" | grep -o '"id":[0-9]*' | head -n1 | cut -d: -f2)
-          test -n "$id" \
-            || { echo "could not create or find the release for $FORGEJO_REF_NAME (token scope? API reachable?)" >&2; exit 1; }
-          for f in dist/*.tar.xz dist/SHA256SUMS; do
-            curl -sf -X POST "$api/releases/$id/assets?name=$(basename "$f")" \
-              -H @"$hdr" -F "attachment=@$f" -o /dev/null \
-              || { echo "failed to attach $(basename "$f")" >&2; exit 1; }
-            echo "attached: $(basename "$f")"
-          done
-          rm -f "$hdr"
-          echo "release $FORGEJO_REF_NAME published (prerelease=$pre)"
+          tag="${FORGEJO_REF_NAME:-}"
+          case "$tag" in
+            prater-*|v*)
+              echo "RELEASE HELD: $tag is private and unapproved for redistribution." >&2
+              ;;
+            *)
+              echo "RELEASE HELD: unexpected or missing ref; failing closed." >&2
+              ;;
+          esac
+          echo "No release was created and no artifact was uploaded." >&2
+          exit 1

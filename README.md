@@ -107,9 +107,12 @@ The Steam compat-tool directory is a **symlink** to the build output:
 so there is no install step — **every rebuild is live immediately**. Pick
 **SpritzWine-Prater** in a game's compatibility settings.
 
-To hand out a build, `./prater/package.sh` turns `build/redist` into
+For private local testing, `./prater/package.sh` turns `build/redist` into
 `dist/SpritzWine-Prater-<version>.tar.xz` (with a `build-manifest.txt` recording the
-SpritzWine pin and the wine commit under it). CI runs the same two scripts.
+SpritzWine pin and the wine commit under it). The manifest marks the package `PRIVATE`
+and `UNAPPROVED` for redistribution. Build and integration CI use the same script for
+test evidence but do not upload the tarball. `release.yml` holds every `prater-*` and
+`v*` tag and has no publish steps.
 
 ### CI
 

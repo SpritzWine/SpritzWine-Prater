@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
-# Package an already-built SpritzWine-Prater tree into the redistributable Steam
-# compatibility tool tarball.
+# Package an already-built SpritzWine-Prater tree into a private local Steam
+# compatibility tool tarball. It is not approved for redistribution.
 #
 #     dist/SpritzWine-Prater-<version>/           <- extract into ~/.steam/root/compatibilitytools.d/
 #     dist/SpritzWine-Prater-<version>.tar.xz
@@ -16,7 +16,7 @@
 # commit, the *spritzwine pin* (the thing our bump commits move) and the wine commit under
 # it. A tarball that misbehaves can then be traced back to a wine revision without guessing.
 #
-# Env: VERSION=… (default: git describe) DIST=… REDIST=… BUILD_NAME=…
+# Env: VERSION=... (default: git describe) DIST=... REDIST=... BUILD_NAME=...
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"
@@ -26,8 +26,8 @@ BUILD_NAME="${BUILD_NAME:-SpritzWine-Prater}"
 VERSION="${VERSION:-$(git describe --tags --always 2>/dev/null || echo 0.0.0)}"
 DIST="${DIST:-$ROOT/dist}"
 
-# `make redist` (build/redist) is the sharable tree; build/dist is the same content
-# pre-rsync, so accept it as a fallback.
+# `make redist` (build/redist) is the local packaging tree; build/dist is the same
+# content pre-rsync, so accept it as a fallback.
 if [ -z "${REDIST:-}" ]; then
   for d in "$ROOT/build/redist" "$ROOT/build/dist"; do
     [ -d "$d/files" ] && { REDIST="$d"; break; }
@@ -62,6 +62,8 @@ fi
 {
   echo "name:                $NAME"
   echo "version:             $VERSION"
+  echo "classification:      PRIVATE"
+  echo "redistribution:      UNAPPROVED"
   echo "built:               $(date -u +%Y-%m-%dT%H:%M:%SZ)"
   echo "prater:              $(git -C "$ROOT" rev-parse -q --verify HEAD 2>/dev/null || echo unknown)"
   echo "prater-describe:     $(git -C "$ROOT" describe --tags --always --dirty 2>/dev/null || echo unknown)"
@@ -81,6 +83,7 @@ XZ_OPT="${XZ_OPT:--T0 -6}" tar -C "$DIST" --owner=0 --group=0 --sort=name -caf "
 
 cat <<EOF
 
+PRIVATE LOCAL PACKAGE - NOT APPROVED FOR REDISTRIBUTION
 Packaged: $TARBALL  ($(du -sh "$TARBALL" | cut -f1))
-Install:  tar -C ~/.steam/root/compatibilitytools.d -xf "$TARBALL"   # then restart Steam
+Local install: tar -C ~/.steam/root/compatibilitytools.d -xf "$TARBALL"   # then restart Steam
 EOF
