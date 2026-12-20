@@ -1,9 +1,8 @@
-# Release: tag -> public-profile build -> smoke -> tarball -> codec guard -> Codeberg release.
+# Release: tag -> build -> smoke -> tarball -> codec guard -> Codeberg release.
 #
-# Same runner, same scripts as build.yml, but its own work tree built with
-# PRATER_PROFILE=public: H.264, HEVC and AAC are not compiled in, and
-# prater/ci/codec-guard.py must pass on the extracted tarball before anything is
-# uploaded. A private (warm build.yml) tree can never reach this job.
+# Same runner, same scripts as build.yml, in its own work tree so a release never
+# inherits a half-built warm tree. prater/ci/codec-guard.py must pass on the extracted
+# tarball before anything is uploaded.
 #
 # The publish step is beisl's, verbatim in spirit: plain curl, no Node actions (the job
 # container is the build image and has no node), token via a header FILE so it never reaches
@@ -36,7 +35,6 @@ jobs:
       image: spritzwine-prater-build:steamrt4
     env:
       SRC: /cache/prater/release-src
-      PRATER_PROFILE: public
       CARGO_HOME: /cache/cargo
       CCACHE_DIR: /cache/prater/ccache
     steps:
@@ -112,7 +110,6 @@ jobs:
           sha256sum -c SHA256SUMS
           check=$(mktemp -d)
           tar -C "$check" -xf ./*.tar.xz
-          grep -Fx 'profile:             public' "$check"/*/build-manifest.txt
           python3 "$SRC/prater/ci/codec-guard.py" "$check"
           rm -rf "$check"
 

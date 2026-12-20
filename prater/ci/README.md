@@ -1,23 +1,22 @@
 # CI for SpritzWine-Prater
 
-The test lanes use the same scripts a human runs. Releases are built with the public codec profile.
+The test and release lanes use the same scripts a human runs.
 
 | workflow | trigger | runner | does |
 |---|---|---|---|
 | `lint.yml` | push / PR | `prater-local` | shellcheck, python syntax, spritzwine **pin sanity**, build-image stamp. Seconds. |
 | `build.yml` | push `prater` / PR | `prater-local` (self-hosted) | `build-prater.sh` -> `package.sh` -> `smoke.sh` |
 | `integrate.yml` | nightly + dispatch from SpritzWine | `prater-local` | bump the `spritzwine` pin, build, smoke, **open the bump PR on green** |
-| `release.yml` | tag `prater-*` or `v*` | `prater-local` | `PRATER_PROFILE=public` build in `/cache/prater/release-src` -> smoke -> package -> codec guard on the tarball -> Codeberg release |
+| `release.yml` | tag `prater-*` or `v*` | `prater-local` | build in `/cache/prater/release-src` -> smoke -> package -> codec guard on the tarball -> Codeberg release |
 
-## Release profile
+## Codec guard
 
-`release.yml` builds in its own tree with `PRATER_PROFILE=public`, so H.264, HEVC and AAC
-are never compiled in, and the warm private tree of `build.yml` cannot leak into a
-release. `prater/ci/codec-guard.py` loads the packaged `libavcodec` and fails on any
-decoder, encoder or parser for those codecs, and on the GStreamer H.264/H.265 parser
-plugin; it runs in `package.sh` and again on the extracted tarball before upload. It is a
-technical inventory, not a rights review: widening the cleared list in `Makefile.in` is a
-reviewed change.
+FFmpeg is built without H.264, HEVC and AAC, and the GStreamer H.264/H.265 parsers are
+left out; the host's GStreamer supplies those codecs through winegstreamer.
+`prater/ci/codec-guard.py` loads the packaged `libavcodec` and fails on any decoder,
+encoder or parser for them, and on the GStreamer video parser plugin. `package.sh` runs
+it on every package, and `release.yml` runs it again on the extracted tarball before
+upload. `release.yml` builds in its own tree, `/cache/prater/release-src`.
 
 Codeberg's hosted runners cap a job at 2/5/10 minutes (`-lazy` only delays the *start*). A
 Proton build is hours cold. So everything real runs on the self-hosted runner; the hosted lane

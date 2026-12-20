@@ -107,14 +107,11 @@ The Steam compat-tool directory is a **symlink** to the build output:
 so there is no install step — **every rebuild is live immediately**. Pick
 **SpritzWine-Prater** in a game's compatibility settings.
 
-`./prater/package.sh` turns `build/redist` into
+To hand out a build, `./prater/package.sh` turns `build/redist` into
 `dist/SpritzWine-Prater-<version>.tar.xz` (with a `build-manifest.txt` recording the
-profile, the SpritzWine pin and the wine commit under it). Local builds use the
-`private` profile, which still carries H.264, HEVC and AAC, and are marked `PRIVATE` /
-`UNAPPROVED`: do not hand them out. Releases come only from `release.yml`, which builds
-with `PRATER_PROFILE=public` (those codecs left out) and publishes only after
-`prater/ci/codec-guard.py` passes on the exact tarball. Media Foundation titles that need
-H.264 or AAC lose those streams in a public build.
+SpritzWine pin and the wine commit under it). It first runs `prater/ci/codec-guard.py`:
+H.264, HEVC and AAC are not bundled, the host's GStreamer decodes them. CI runs the
+same two scripts.
 
 ### CI
 
