@@ -41,6 +41,9 @@ echo "==> [1/4] submodules (spritzwine local-override + the lean component set)"
 # clean any half-registered FEX (arm-only; never built for x86_64) so git submodule ops don't choke
 git config --remove-section submodule.FEX 2>/dev/null || true
 rm -rf FEX .git/modules/FEX 2>/dev/null || true
+# An empty dir is how git expects an uninitialised gitlink; without it the tree reads
+# as a deleted FEX and every release stamp says -dirty.
+mkdir -p FEX
 git -c protocol.file.allow=always submodule update --init --force spritzwine
 git -C spritzwine -c protocol.file.allow=always submodule update --init --force wine
 # Init every real submodule gitlink EXCEPT the heavy media/speech/arm stack our wine doesn't use.

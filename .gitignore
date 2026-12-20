@@ -8,3 +8,6 @@
 /build/
 /build/
 *.log
+
+# Gecko, Mono and Xalia downloads (Makefile.in fetches them on demand)
+/contrib/
