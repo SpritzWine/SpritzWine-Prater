@@ -97,6 +97,7 @@ unixdir="$REDIST/files/lib/wine/x86_64-unix"
 for pair in ntdll:ntdll ntdll:bluetooth comdlg32:comdlg32 localspl:comdlg32; do
   module="${pair%:*}.so"
   lib="libwine_${pair#*:}.so"
+  # shellcheck disable=SC2016 # the RUNPATH must be the literal string $ORIGIN
   if patchelf --print-needed "$unixdir/$module" | grep -Fx "$lib" >/dev/null &&
      [ "$(patchelf --print-rpath "$unixdir/$module")" = '$ORIGIN' ] &&
      env -u LD_LIBRARY_PATH -u LD_PRELOAD ldd "$unixdir/$module" | grep -F "$lib => $unixdir/$lib (" >/dev/null; then
