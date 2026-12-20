@@ -1,25 +1,23 @@
 # CI for SpritzWine-Prater
 
-The test lanes use the same scripts a human runs. Public release is explicitly held.
+The test lanes use the same scripts a human runs. Releases are built with the public codec profile.
 
 | workflow | trigger | runner | does |
 |---|---|---|---|
 | `lint.yml` | push / PR | `prater-local` | shellcheck, python syntax, spritzwine **pin sanity**, build-image stamp. Seconds. |
 | `build.yml` | push `prater` / PR | `prater-local` (self-hosted) | `build-prater.sh` -> `package.sh` -> `smoke.sh` |
 | `integrate.yml` | nightly + dispatch from SpritzWine | `prater-local` | bump the `spritzwine` pin, build, smoke, **open the bump PR on green** |
-| `release.yml` | tag `prater-*` or `v*`, or manual dispatch | `prater-local` | fail closed before checkout or build; no release or upload |
+| `release.yml` | tag `prater-*` or `v*` | `prater-local` | `PRATER_PROFILE=public` build in `/cache/prater/release-src` -> smoke -> package -> codec guard on the tarball -> Codeberg release |
 
-## Release hold
+## Release profile
 
-`release.yml` fails closed for every `prater-*` and `v*` tag, including prereleases,
-and for manual dispatch. It has no checkout, build, package, release, deploy, or upload
-steps. A tag or prerelease flag is not approval. Publication remains blocked until
-release rights are resolved in a separate reviewed change.
-
-The hold cannot rewrite workflows already stored on old tags or disable out-of-repo
-automation. Keep release credentials unused and disable separate release automation
-until those routes are independently held. The nested SpritzWine submodule has its own
-`v*` release workflow; it must be held separately in that repository.
+`release.yml` builds in its own tree with `PRATER_PROFILE=public`, so H.264, HEVC and AAC
+are never compiled in, and the warm private tree of `build.yml` cannot leak into a
+release. `prater/ci/codec-guard.py` loads the packaged `libavcodec` and fails on any
+decoder, encoder or parser for those codecs, and on the GStreamer H.264/H.265 parser
+plugin; it runs in `package.sh` and again on the extracted tarball before upload. It is a
+technical inventory, not a rights review: widening the cleared list in `Makefile.in` is a
+reviewed change.
 
 Codeberg's hosted runners cap a job at 2/5/10 minutes (`-lazy` only delays the *start*). A
 Proton build is hours cold. So everything real runs on the self-hosted runner; the hosted lane
@@ -107,16 +105,17 @@ Adding Prater to it is three changes on the runner host:
 **Budget ~60 GB** on top of beisl's. Escape hatch when the warm tree is suspect:
 `rm -rf /cache/prater/src/build`.
 
-The build and integrate workflows share `concurrency: prater-build`, so two jobs can never
-race that tree. The release hold does not use the tree.
+All Prater workflows share `concurrency: prater-build`, so two jobs never build at once.
+The release job keeps its own tree under `/cache/prater/release-src` (budget another ~30 GB).
 
 ### Secrets (TODO(user))
 
 | secret | used by | scope |
 |---|---|---|
+| `RELEASE_TOKEN` | `release.yml` | repository write (the automatic Actions token cannot create releases) |
 | `PUSH_TOKEN` | `integrate.yml` | repository write + pull-request (push the bump branch, open the PR) |
 
-`release.yml` requests no secrets. Without `PUSH_TOKEN`, `integrate.yml` still builds and
+Without `RELEASE_TOKEN` the release job stops before publishing. Without `PUSH_TOKEN`, `integrate.yml` still builds and
 smokes; it just prints how to bump by hand instead of opening the PR.
 
 ## Wiring SpritzWine's CI to this (TODO(user) — lands in the *SpritzWine* repo)

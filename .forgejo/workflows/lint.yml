@@ -50,7 +50,7 @@ jobs:
       - name: python syntax
         # Top-level only: protonfixes/ is a submodule and this lane deliberately does not
         # check submodules out -- it must stay seconds, not minutes.
-        run: python3 -m py_compile proton steampipe_fixups.py default_pfx.py filelock.py
+        run: python3 -m py_compile proton steampipe_fixups.py default_pfx.py filelock.py prater/ci/codec-guard.py
 
       - name: spritzwine pin sanity
         # The gitlink must be REACHABLE from a published ref, or a cold `git submodule update`

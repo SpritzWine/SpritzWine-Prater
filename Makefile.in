@@ -325,7 +325,7 @@ $(eval $(call rules-meson,gst_good,aarch64,unix))
 # h264parse aligns compressed samples to access units for avdec_h264.
 GST_BAD_MESON_ARGS := \
 	-Dauto_features=disabled \
-	-Dvideoparsers=enabled \
+	-Dvideoparsers=$(if $(filter public,$(PRATER_PROFILE)),disabled,enabled) \
 	--wrap-mode nodownload
 
 GST_BAD_DEPENDS = gst_orc gstreamer gst_base
@@ -344,6 +344,22 @@ $(eval $(call rules-meson,gst_bad,aarch64,unix))
 # h264/hevc/vp8/vp9/vc1+wmv3 video, aac/wma/vorbis/opus/pcm audio. Decode only, no external
 # codec libs needed.
 # gst-libav 1.28 uses these filters for deinterlace and video comparison.
+# PRATER_PROFILE=public is the redistributable build: H.264, HEVC and AAC stay out until
+# their rights are reviewed (prater/ci/codec-guard.py enforces it on the archive). The
+# default private profile keeps them for local testing only.
+PRATER_PROFILE ?= private
+FFMPEG_CLEARED_PARSERS := vc1 vp8 vp9 mpegaudio vorbis opus
+FFMPEG_CLEARED_DECODERS := vp8 vp9 vc1 wmv1 wmv2 wmv3 msmpeg4v3 mp3 wmav2 wmapro vorbis opus flac pcm_s16le pcm_f32le
+ifeq ($(PRATER_PROFILE),public)
+FFMPEG_PARSERS := $(FFMPEG_CLEARED_PARSERS)
+FFMPEG_DECODERS := $(FFMPEG_CLEARED_DECODERS)
+else ifeq ($(PRATER_PROFILE),private)
+FFMPEG_PARSERS := h264 hevc aac $(FFMPEG_CLEARED_PARSERS)
+FFMPEG_DECODERS := h264 hevc aac $(FFMPEG_CLEARED_DECODERS)
+else
+$(error PRATER_PROFILE must be public or private, not "$(PRATER_PROFILE)")
+endif
+
 FFMPEG_CONFIGURE_ARGS := \
 	--enable-shared \
 	--disable-static \
@@ -354,8 +370,8 @@ FFMPEG_CONFIGURE_ARGS := \
 	--enable-filter=buffer,buffersink,yadif,ssim,psnr \
 	--enable-protocol=file \
 	--enable-demuxer=matroska,mov,asf,avi,mpegts,mp3,ogg,wav,flac \
-	--enable-parser=h264,hevc,vc1,vp8,vp9,aac,mpegaudio,vorbis,opus \
-	--enable-decoder=h264,hevc,vp8,vp9,vc1,wmv1,wmv2,wmv3,msmpeg4v3,aac,mp3,wmav2,wmapro,vorbis,opus,flac,pcm_s16le,pcm_f32le \
+	--enable-parser=$(call list-join,$(comma),$(FFMPEG_PARSERS)) \
+	--enable-decoder=$(call list-join,$(comma),$(FFMPEG_DECODERS)) \
 
 FFMPEG_i386-unix_CONFIGURE_ARGS := \
 	--cross-prefix=i686-linux-gnu- \
