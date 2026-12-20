@@ -20,9 +20,11 @@ RUN apt-get update \
 
 # Modern Rust (overrides the SDK's system 1.68) + the gnullvm PE targets the real-PE staticlib needs.
 # The Unix cdylibs use the host x86_64-unknown-linux-gnu default that rustup installs.
+# 1.99.1 matches spritzwine/rust/rust-toolchain.toml: cargo 1.100 stopped writing
+# cdylibs to release/deps, where wine links them from.
 ENV RUSTUP_HOME=/opt/rustup CARGO_HOME=/opt/cargo PATH=/opt/cargo/bin:$PATH
 RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \
-      | sh -s -- -y --default-toolchain stable --profile minimal \
+      | sh -s -- -y --default-toolchain 1.99.1 --profile minimal \
  && rustup target add i686-pc-windows-gnullvm x86_64-pc-windows-gnullvm \
  && rustc --version && rustup target list --installed
 
