@@ -81,6 +81,11 @@ Adding Prater to it is three changes on the runner host:
    ./prater/ci/rebuild.sh   # re-stamps FIRST, builds, verifies the baked stamp, prunes
    ```
 
+   With an image registry on the runner, export
+   `PRATER_BUILD_IMAGE=<registry>/spritzwine/prater-build:steamrt4` before the rebuild (it
+   then pushes after verifying) and set a Forgejo Actions variable of the same name. Without
+   the variable the workflows use the local tag.
+
    One local tag serves every ref, so a PR that changes the image inputs cannot be green in
    `build.yml` at the same time as the base branch: the operator fetches the PR branch on the
    runner host, runs `./prater/ci/rebuild.sh` there, re-runs the PR's build job, and merges

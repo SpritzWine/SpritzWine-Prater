@@ -40,7 +40,9 @@ jobs:
   integrate:
     runs-on: prater-local
     container:
-      image: spritzwine-prater-build:steamrt4
+      # Repo/org variable PRATER_BUILD_IMAGE names a registry copy of the image (see
+      # prater/ci/rebuild.sh); unset, the runner uses the local tag.
+      image: ${{ vars.PRATER_BUILD_IMAGE || 'spritzwine-prater-build:steamrt4' }}
     env:
       SRC: /cache/prater/src
       CARGO_HOME: /cache/cargo
@@ -78,7 +80,7 @@ jobs:
           want=$(cat prater/ci/build-env.sha256)
           have=$(cat /etc/spritzwine/build-env.sha256 2>/dev/null || echo "MISSING (image predates stamp-baking)")
           if [ "$want" != "$have" ]; then
-            echo "The runner's spritzwine-prater-build:steamrt4 image does not match this commit." >&2
+            echo "The runner's ${{ vars.PRATER_BUILD_IMAGE || 'spritzwine-prater-build:steamrt4' }} image does not match this commit." >&2
             echo "  repo stamp:  $want" >&2
             echo "  image stamp: $have" >&2
             echo "Rebuild it on the runner host from THIS commit:" >&2
